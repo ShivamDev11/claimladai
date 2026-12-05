@@ -1,0 +1,50 @@
+{
+  "document_type": "rejection_letter",
+  "language": "Hindi",
+  "insurer_name": "एबीसी हेल्थ इंश्योरेंस कंपनी लिमिटेड",
+  "policy_number": "POL-HLT-778120",
+  "claim_number": "CLM-2025-008841",
+  "hospital_name": "सिटी केयर हॉस्पिटल, मुंबई",
+  "admission_date": "2025-10-12",
+  "discharge_date": "2025-10-17",
+  "letter_date": "2025-10-25",
+  "claimed_amount": 78000,
+  "claimed_amount_verbatim": "रु. 78,000",
+  "approved_amount": null,
+  "approved_amount_verbatim": null,
+  "rejected_amount": null,
+  "rejected_amount_verbatim": null,
+  "rejection_reason_verbatim": "आपने पॉलिसी लेते समय अपनी पहले की बीमारी की जानकारी नहीं दी थी, इसलिए यह क्लेम पॉलिसी की धारा 7.1 के अंतर्गत स्वीकार्य नहीं है।",
+  "rejection_category": "non_disclosure",
+  "clauses_cited_by_insurer": [
+    "धारा 7.1"
+  ],
+  "documents_requested": [],
+  "appeal_or_grievance_info_mentioned": "यदि आप संतुष्ट नहीं हैं, तो आप हमारे शिकायत निवारण विभाग से संपर्क कर सकते हैं।",
+  "deadline_mentioned_in_letter": null,
+  "field_confidence": {
+    "document_type": "high",
+    "language": "high",
+    "insurer_name": "high",
+    "policy_number": "high",
+    "claim_number": "high",
+    "hospital_name": "high",
+    "admission_date": "high",
+    "discharge_date": "high",
+    "letter_date": "high",
+    "claimed_amount": "high",
+    "claimed_amount_verbatim": "high",
+    "rejected_amount": "high",
+    "rejection_reason_verbatim": "high",
+    "rejection_category": "high",
+    "clauses_cited_by_insurer": "high",
+    "documents_requested": "high",
+    "appeal_or_grievance_info_mentioned": "high"
+  },
+  "unreadable_or_missing": [
+    "rejected_amount",
+    "deadline_mentioned_in_letter"
+  ],
+  "needs_user_action": false,
+  "user_action_reason": null
+}

@@ -1,0 +1,47 @@
+.env
+__pycache__/
+.venv/
+.cache/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+dist/
+build/
+*.egg-info/
+.DS_Store
+data/kb/
+.cache/
+frontend/node_modules/
+frontend/dist/
+
+# Environment variables and secrets
+.env*
+!.env.example
+
+# Credentials and private keys
+credentials/
+secrets/
+*service-account*.json
+*firebase-adminsdk*.json
+*.pem
+*.key
+
+# Private documents and uploaded files
+data/raw/
+data/uploads/
+uploads/
+
+# Local databases and runtime files
+*.sqlite
+*.sqlite3
+*.db
+instance/
+
+
+# Generated investigation outputs
+/analysis.json
+/appeal.json
+/pack.json
+/runtime-validation-report.md
+

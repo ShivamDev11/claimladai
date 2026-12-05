@@ -1,0 +1,161 @@
+export const letterResult = {
+  document_type: "rejection_letter",
+  language: "en",
+  insurer_name: "Example Health",
+  policy_number: "POL-2042",
+  claim_number: "CLM-184",
+  claimed_amount: 42000,
+  rejected_amount: null,
+  deadline_mentioned_in_letter: null,
+  rejection_reason_verbatim: "The claim requires further review.",
+  rejection_category: "other",
+  needs_user_action: false,
+  unreadable_or_missing: [],
+};
+
+export const policyResult = {
+  insurer_name: "Example Health",
+  policy_number: "POL-2042",
+  continuous_coverage_years: null,
+  waiting_periods: [],
+  exclusions: [],
+  sub_limits: [],
+  co_payments: [],
+  needs_user_action: false,
+  unreadable_or_missing: [],
+};
+
+export const evidencePack = {
+  schema_version: "1",
+  created_at: "2026-01-01T10:00:00Z",
+  case_id: "case-184",
+  letter_summary: {
+    insurer_name: "Example Health",
+    claim_number: "CLM-184",
+    policy_number: "POL-2042",
+    rejection_category: "other",
+    language: "en",
+  },
+  policy_evidence: [],
+  cited_clauses_status: [],
+  regulatory_evidence: [{
+    topic: "claim review",
+    source_id: "synthetic-source",
+    title: "Retrieved source title",
+    authority: "Configured source",
+    doc_type: "guideline",
+    url: "https://example.gov.in/source",
+    pages: "Page 3",
+    text: "Source text shown for review.",
+    rrf_score: 0.8,
+    confidence: "medium",
+    anchors_matched: [],
+    answers_topic: true,
+  }],
+  topics_found: [],
+  not_found_topics: [],
+  low_confidence_hits: [],
+  computed_facts: {},
+  queries_used: [],
+  kb_info: { embed_model: "test-model", sources: [] },
+  mode: "keyword_only",
+  policy_missing: false,
+  warnings: ["Verify source applicability."],
+  needs_user_action: false,
+};
+
+export const analysis = {
+  case_id: "case-184",
+  analysis_status: "completed",
+  assessment: {
+    outcome: "INSUFFICIENT_EVIDENCE",
+    explanation: "More records may be needed before drawing a conclusion.",
+    evidence_ids: ["LETTER-001"],
+  },
+  confidence: "LOW",
+  executive_summary: { text: "The available documents do not resolve every question." },
+  rejection_analysis: {},
+  policy_analysis: {
+    cited_clauses: [{
+      clause_number: "4.2",
+      found_in_policy: true,
+      policy_wording: "Example wording from supplied policy.",
+      assessment: "Compare this wording with the insurer's explanation.",
+      evidence_ids: ["POL-001"],
+    }],
+  },
+  regulatory_analysis: {},
+  timeline_analysis: {},
+  supporting_evidence: [{
+    evidence_id: "LETTER-001",
+    source_title: "Rejection letter",
+    source_id: "letter",
+    excerpt: "The insurer requested additional material.",
+    evidence_type: "letter",
+    page: "1",
+  }],
+  contradicting_evidence: [{
+    evidence_id: "POL-001",
+    source_title: "Policy extract",
+    source_id: "policy",
+    excerpt: "Example wording from supplied policy.",
+    evidence_type: "policy",
+    page: "4",
+  }],
+  uncertain_evidence: [],
+  missing_information: [{
+    information: "A detailed claim calculation",
+    why_it_could_change_assessment: "It may clarify the amount under review.",
+    evidence_ids: ["LETTER-001"],
+  }],
+  warnings: ["Preliminary AI output."],
+  needs_human_review: true,
+};
+
+export const orchestratedInvestigation = {
+  investigation_id: "investigation-184",
+  status: "completed",
+  current_agent: "ORCHESTRATOR",
+  next_action: "Review the preliminary assessment and sources.",
+  missing_information: [],
+  evidence_conflicts: [],
+  appeal_status: "not_requested",
+  letter: letterResult,
+  policy: policyResult,
+  evidence_pack: evidencePack,
+  analysis,
+  appeal: null,
+  events: [{
+    event_id: "event-184",
+    investigation_id: "investigation-184",
+    agent_name: "CLAIM_INVESTIGATOR",
+    action: "analyze_evidence_pack",
+    decision: "Preliminary assessment validated",
+    reason: "Evidence and analysis passed routing checks.",
+    status: "COMPLETED",
+    timestamp: "2026-01-01T10:00:00Z",
+    metadata: {},
+  }],
+  created_at: "2026-01-01T10:00:00Z",
+  updated_at: "2026-01-01T10:00:00Z",
+};
+
+export const generatedAppeal = {
+  recipient: "Grievance Redressal Officer",
+  subject: "Request to review claim CLM-184",
+  reference_details: ["Claim CLM-184", "Policy POL-2042"],
+  appeal_body: "Please review the records and provide a detailed response.",
+  supporting_documents: ["Copy of the policy"],
+  missing_information: ["Add your contact details."],
+  disclaimer: "Draft only. Review before sending.",
+  human_review_required: true,
+  plain_text_letter: "DRAFT APPEAL\n\nDear Officer,\n\nPlease review the records.\n\n[Policyholder name]",
+};
+
+export function jsonResponse(payload, status = 200) {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    text: async () => JSON.stringify(payload),
+  };
+}

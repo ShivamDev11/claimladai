@@ -1,0 +1,53 @@
+{
+  "document_type": "rejection_letter",
+  "language": "English",
+  "insurer_name": "ABC Health Insurance Co. Ltd.",
+  "policy_number": "POL-HLT-778120",
+  "claim_number": "CLM-2025-004821",
+  "hospital_name": "City Care Hospital, Mumbai",
+  "admission_date": "2025-08-02",
+  "discharge_date": "2025-08-07",
+  "letter_date": "2025-08-12",
+  "claimed_amount": 82000,
+  "claimed_amount_verbatim": "Rs. 82,000",
+  "approved_amount": null,
+  "approved_amount_verbatim": null,
+  "rejected_amount": null,
+  "rejected_amount_verbatim": null,
+  "rejection_reason_verbatim": "The ailment is a pre-existing disease as per Clause 4.2 of the policy and is not covered during the waiting period.",
+  "rejection_category": "pre_existing_disease",
+  "clauses_cited_by_insurer": [
+    "Clause 4.2"
+  ],
+  "documents_requested": [
+    "Previous treatment records",
+    "discharge summary"
+  ],
+  "appeal_or_grievance_info_mentioned": "If you are not satisfied, you may approach our grievance cell.",
+  "deadline_mentioned_in_letter": null,
+  "field_confidence": {
+    "document_type": "high",
+    "language": "high",
+    "insurer_name": "high",
+    "policy_number": "high",
+    "claim_number": "high",
+    "hospital_name": "high",
+    "admission_date": "high",
+    "discharge_date": "high",
+    "letter_date": "high",
+    "claimed_amount": "high",
+    "claimed_amount_verbatim": "high",
+    "rejected_amount": "high",
+    "rejection_reason_verbatim": "high",
+    "rejection_category": "high",
+    "clauses_cited_by_insurer": "high",
+    "documents_requested": "high",
+    "appeal_or_grievance_info_mentioned": "high"
+  },
+  "unreadable_or_missing": [
+    "rejected_amount",
+    "deadline_mentioned_in_letter"
+  ],
+  "needs_user_action": false,
+  "user_action_reason": null
+}

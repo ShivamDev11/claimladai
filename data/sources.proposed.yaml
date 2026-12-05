@@ -1,0 +1,264 @@
+# REVIEW ONLY — do not pass this file to kb_ingest.py.
+# SourceValidation requires a non-empty, allowed HTTPS URL for every source.
+# Null URLs are deliberate blockers, not URLs to replace with homepages or guesses.
+# Filename-only effective dates are recorded in comments and left unset.
+sources:
+  - id: irdai-policyholders-operations-regulations-2024
+    title: "IRDAI (Protection of Policyholders' Interests, Operations and Allied Matters of Insurers) Regulations, 2024"
+    authority: "IRDAI"
+    doc_type: regulation
+    knowledge_category: regulatory
+    url: null # Exact official Gazette URL not verified.
+    local_file: "253330.pdf"
+    publication_date: "2024-03-22"
+    effective_date: "2024-04-01"
+    version: "2024"
+    document_status: null
+
+  # Reuse the active source ID; the 17-page English file is an alternate copy.
+  - id: irdai-health-master-circular-2024
+    title: "Master Circular on Health Insurance Business"
+    authority: "IRDAI"
+    doc_type: master_circular
+    knowledge_category: regulatory
+    url: "https://irdai.gov.in/documents/37343/365525/%E0%A4%B8%E0%A5%8D%E0%A4%B5%E0%A4%BE%E0%A4%B8%E0%A5%8D%E0%A4%A5%E0%A5%8D%E0%A4%AF+%E0%A4%AC%E0%A5%80%E0%A4%AE%E0%A4%BE+%E0%A4%B5%E0%A5%8D%E0%A4%AF%E0%A4%B5%E0%A4%B8%E0%A4%BE%E0%A4%AF+%E0%A4%AA%E0%A4%B0+%E0%A4%AE%E0%A4%BE%E0%A4%B8%E0%A5%8D%E0%A4%9F%E0%A4%B0+%E0%A4%AA%E0%A4%B0%E0%A4%BF%E0%A4%AA%E0%A4%A4%E0%A5%8D%E0%A4%B0+_+Master+Circular+on+Health+Insurance+Business+29052024.pdf/5e707a91-b5de-1ec1-cf18-b66273a6839d?version=2.1&t=1719834812962&download=true"
+    local_file: "health_master_circular_2024.pdf"
+    publication_date: "2024-05-29"
+    effective_date: null # Effective timing is provision-specific.
+    version: "Version 1"
+    document_status: null
+    language: en
+    topics:
+      - health_insurance
+      - pre_existing_disease
+      - waiting_period
+      - claim_settlement
+
+  - id: irdai-policyholder-protection-master-circular
+    title: "Master Circular on Protection of Policyholders' Interests, 2025"
+    authority: "IRDAI"
+    doc_type: master_circular
+    knowledge_category: regulatory
+    url: null # Exact official document URL not verified.
+    local_file: "policyholder_protection_master_circular_2024.pdf"
+    publication_date: "2024-09-05"
+    effective_date: null
+    version: null # Cover title says 2025; issue date and filename say 2024.
+    document_status: null
+
+  # Reuse the active source ID; the alternate file has the same 2021-05-18 cutoff.
+  - id: insurance-ombudsman-rules-2017
+    title: "Insurance Ombudsman Rules, 2017"
+    authority: "Government of India (Ministry of Finance)"
+    doc_type: ombudsman_rules
+    knowledge_category: regulatory
+    url: "https://cioins.co.in/OmbudsmanRules2017"
+    local_file: "ombudsman_rules_2017.pdf"
+    publication_date: "2017-04-25"
+    effective_date: null
+    version: "Consolidated through 2021-05-18"
+    document_status: null
+    language: en
+    topics:
+      - ombudsman
+      - grievance
+      - complaint
+
+  - id: care-arogya-sanjeevani-rhihlip20154v011920
+    title: "Arogya Sanjeevani Policy - Care Health Insurance"
+    authority: "Care Health Insurance Limited"
+    doc_type: policy_wording
+    knowledge_category: insurer_policy
+    url: null # Exact official document URL not verified.
+    local_file: "arogya-sanjeevani-policy-care-health-insurance----t&c-(effective-from-12-september-2024-).pdf"
+    insurer: "Care Health Insurance"
+    product_name: "Arogya Sanjeevani Policy"
+    uin: "RHIHLIP20154V011920"
+    publication_date: null
+    effective_date: null # Filename says 2024-09-12; PDF footer says Ver:Oct/26/ADY.
+    version: "Ver: Oct/26/ADY"
+    document_status: null
+
+  - id: care-care-chihlip26055v092526
+    title: "Care"
+    authority: "Care Health Insurance Limited"
+    doc_type: policy_wording
+    knowledge_category: insurer_policy
+    url: null # Exact official document URL not verified.
+    local_file: "care---policy-terms-&-conditions-(effective-from-21-march-2026).pdf"
+    insurer: "Care Health Insurance"
+    product_name: "Care"
+    uin: "CHIHLIP26055V092526"
+    publication_date: null
+    effective_date: null # Filename says 2026-03-21; verify against the document source.
+    version: "Ver: Oct/26/ADY"
+    document_status: null
+
+  - id: care-advantage-chihlip27062v052627
+    title: "Care Advantage"
+    authority: "Care Health Insurance Limited"
+    doc_type: policy_wording
+    knowledge_category: insurer_policy
+    url: null # Exact official document URL not verified.
+    local_file: "care-advantage---policy-terms-&-condition-(effective-from-02-jun-2026).pdf"
+    insurer: "Care Health Insurance"
+    product_name: "Care Advantage"
+    uin: "CHIHLIP27062V052627"
+    publication_date: null
+    effective_date: null # Filename says 2026-06-02; verify against the document source.
+    version: "Ver: Oct/26/ADY"
+    document_status: null
+
+  # Keep both Care Supreme UINs: neither version is marked obsolete here.
+  - id: care-supreme-chihlip23128v012223
+    title: "Care Supreme"
+    authority: "Care Health Insurance Limited"
+    doc_type: policy_wording
+    knowledge_category: insurer_policy
+    url: null # Exact official document URL not verified.
+    local_file: "care-supreme-policy-wording.pdf"
+    insurer: "Care Health Insurance"
+    product_name: "Care Supreme"
+    uin: "CHIHLIP23128V012223"
+    publication_date: null
+    effective_date: null # Not identified in the PDF; do not infer from the UIN.
+    version: null
+    document_status: null
+
+  - id: care-supreme-chihlip27061v032627
+    title: "Care Supreme"
+    authority: "Care Health Insurance Limited"
+    doc_type: policy_wording
+    knowledge_category: insurer_policy
+    url: null # Exact official document URL not verified.
+    local_file: "care-supreme---policy-terms-&-conditions-(effective-from-29-april-2026).pdf"
+    insurer: "Care Health Insurance"
+    product_name: "Care Supreme"
+    uin: "CHIHLIP27061V032627"
+    publication_date: null
+    effective_date: null # Filename says 2026-04-29; verify against the document source.
+    version: null
+    document_status: null
+
+  - id: care-ultimate-care-chihlip26058v022526
+    title: "Ultimate Care"
+    authority: "Care Health Insurance Limited"
+    doc_type: policy_wording
+    knowledge_category: insurer_policy
+    url: null # Exact official document URL not verified.
+    local_file: "ultimate-care---policy-terms-&-conditions-(effective-from-16-january-2026).pdf"
+    insurer: "Care Health Insurance"
+    product_name: "Ultimate Care"
+    uin: "CHIHLIP26058V022526"
+    publication_date: null
+    effective_date: null # Filename says 2026-01-16; verify against the document source.
+    version: "Ver: Oct/25/AS"
+    document_status: null
+
+  - id: new-india-mediclaim-cis-niahlip25040v082425
+    title: "New India Mediclaim Policy Customer Information Sheet"
+    authority: "The New India Assurance Company Limited"
+    doc_type: cis
+    knowledge_category: insurer_policy
+    url: null # Exact official document URL not verified.
+    local_file: "CIS New India Mediclaim Policy.pdf"
+    insurer: "New India Assurance"
+    product_name: "New India Mediclaim Policy"
+    uin: "NIAHLIP25040V082425"
+    publication_date: null
+    effective_date: null
+    version: null
+    document_status: null
+
+  - id: niva-reassure-nbhhlip26050v042526
+    title: "ReAssure Policy Document"
+    authority: "Niva Bupa Health Insurance Company Limited"
+    doc_type: policy_wording
+    knowledge_category: insurer_policy
+    url: "https://transactions.nivabupa.com/pages/doc/policy_wording/ReAssure-Policy-Wording.pdf?v=1.5"
+    local_file: "ReAssure-Policy-Wording.pdf"
+    insurer: "Niva Bupa"
+    product_name: "ReAssure"
+    uin: "NBHHLIP26050V042526"
+    publication_date: null
+    effective_date: null
+    version: null
+    document_status: null
+
+  - id: niva-reassure-2-0-cis-nbhhlip27054v032627
+    title: "ReAssure 2.0 Customer Information Sheet"
+    authority: "Niva Bupa Health Insurance Company Limited"
+    doc_type: cis
+    knowledge_category: insurer_policy
+    url: "https://transactions.nivabupa.com/pages/doc/Customer-Information/CIS_ReAssure-2-0.pdf"
+    local_file: "CIS_ReAssure-2-0.pdf"
+    insurer: "Niva Bupa"
+    product_name: "ReAssure 2.0"
+    uin: "NBHHLIP27054V032627"
+    publication_date: null
+    effective_date: null
+    version: null
+    document_status: null
+
+  # These two files share a UIN but expose document-specific version labels.
+  # The current matcher treats different version values as separate versions,
+  # so a shared effective date may intentionally require human verification.
+  - id: star-comprehensive-cis-shahlip26044v092526
+    title: "Star Comprehensive Insurance Policy Customer Information Sheet"
+    authority: "Star Health and Allied Insurance Company Limited"
+    doc_type: cis
+    knowledge_category: insurer_policy
+    url: null # Exact official document URL not verified.
+    local_file: "CIS_Star_Comprehensive_Insurance_Policy_V_2_69c15a9ee1.pdf"
+    insurer: "Star Health"
+    product_name: "Star Comprehensive Insurance Policy"
+    uin: "SHAHLIP26044V092526"
+    publication_date: null
+    effective_date: null
+    version: "CIS/COMP/V.5/2025"
+    document_status: null
+
+  - id: star-comprehensive-wording-shahlip26044v092526
+    title: "Star Comprehensive Insurance Policy"
+    authority: "Star Health and Allied Insurance Company Limited"
+    doc_type: policy_wording
+    knowledge_category: insurer_policy
+    url: null # Exact official document URL not verified.
+    local_file: "Policy_Star_Comprehensive_Insurance_Policy_V_21_3a414ab104.pdf"
+    insurer: "Star Health"
+    product_name: "Star Comprehensive Insurance Policy"
+    uin: "SHAHLIP26044V092526"
+    publication_date: null
+    effective_date: null
+    version: "POL/COMP/V.24/2025"
+    document_status: null
+
+  - id: icici-health-shield-360-cis-icihlip23165v012223
+    title: "Health Shield 360 Retail Customer Information Sheet"
+    authority: "ICICI Lombard General Insurance Company Limited"
+    doc_type: cis
+    knowledge_category: insurer_policy
+    url: null # Exact official document URL not verified.
+    local_file: "health-shield-360-retail---cis.pdf"
+    insurer: "ICICI Lombard"
+    product_name: "Health Shield 360 Retail"
+    uin: "ICIHLIP23165V012223"
+    publication_date: null
+    effective_date: null
+    version: null
+    document_status: null
+
+  - id: hdfc-optima-secure-wording-hdfhlip26058v082526
+    title: "my: Optima Secure Policy Wording"
+    authority: "HDFC ERGO General Insurance Company Limited"
+    doc_type: policy_wording
+    knowledge_category: insurer_policy
+    url: null # Exact official document URL not verified.
+    local_file: "PolicyWordings_myOptimaSecure-76673175551.pdf"
+    insurer: "HDFC ERGO"
+    product_name: "my: Optima Secure"
+    uin: "HDFHLIP26058V082526"
+    publication_date: null
+    effective_date: null
+    version: null
+    document_status: null

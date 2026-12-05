@@ -1,0 +1,100 @@
+{
+  "insurer_name": "ABC HEALTH INSURANCE CO. LTD.",
+  "product_name": "FAMILY HEALTH SHIELD",
+  "policy_number": "POL-HLT-778120",
+  "policy_start_date": "2022-04-01",
+  "policy_end_date": "2026-03-31",
+  "sum_insured": 500000,
+  "continuous_coverage_years": 3,
+  "waiting_periods": [
+    {
+      "type": "Initial waiting period",
+      "duration": "30 days",
+      "clause_ref": "4.1",
+      "page": 2,
+      "verbatim": "Initial waiting period: No claim is payable for any illness within the first 30 days of the first policy start date, except for accidents."
+    },
+    {
+      "type": "Pre-existing diseases",
+      "duration": "36 months",
+      "clause_ref": "4.2",
+      "page": 2,
+      "verbatim": "Pre-existing diseases: Claims related to pre-existing diseases are payable only after 36 months of continuous coverage with us."
+    },
+    {
+      "type": "Specific diseases",
+      "duration": "24 months",
+      "clause_ref": "4.3",
+      "page": 2,
+      "verbatim": "Specific diseases: Claims for cataract, hernia and joint replacement are payable only after 24 months of continuous coverage."
+    }
+  ],
+  "exclusions": [
+    {
+      "title": "Cosmetic or plastic surgery",
+      "clause_ref": "5.1",
+      "page": 3,
+      "verbatim": "Cosmetic or plastic surgery unless required after an accident."
+    },
+    {
+      "title": "Dental treatment",
+      "clause_ref": "5.2",
+      "page": 3,
+      "verbatim": "Dental treatment unless caused by an accident."
+    },
+    {
+      "title": "Treatment taken outside India",
+      "clause_ref": "5.3",
+      "page": 3,
+      "verbatim": "Treatment taken outside India."
+    },
+    {
+      "title": "Injury arising from participation in adventure sports",
+      "clause_ref": "5.4",
+      "page": 3,
+      "verbatim": "Injury arising from participation in adventure sports."
+    },
+    {
+      "title": "Non-medical expenses",
+      "clause_ref": "5.5",
+      "page": 3,
+      "verbatim": "Non-medical expenses such as registration fees and toiletries."
+    }
+  ],
+  "sub_limits": [
+    {
+      "item": "Room rent",
+      "limit": "1% of the Sum Insured per day",
+      "clause_ref": "6.1",
+      "page": 3,
+      "verbatim": "Room rent: limited to 1% of the Sum Insured per day."
+    },
+    {
+      "item": "Cataract surgery",
+      "limit": "Rs. 40,000 per eye",
+      "clause_ref": "6.2",
+      "page": 3,
+      "verbatim": "Cataract surgery: limited to Rs. 40,000 per eye."
+    }
+  ],
+  "co_payments": [
+    {
+      "item": "Co-payment",
+      "detail": "10% of the admissible claim amount for insured persons aged 60 years and above",
+      "clause_ref": "6.3",
+      "page": 3,
+      "verbatim": "Co-payment: 10% of the admissible claim amount for insured persons aged 60 years and above."
+    }
+  ],
+  "claim_intimation_rules": {
+    "verbatim": "7.1 Planned hospitalisation: inform us at least 48 hours before admission.\n7.2 Emergency hospitalisation: inform us within 24 hours of admission.\n7.3 Submit the discharge summary, hospital bills and investigation reports within 15 days of discharge.",
+    "page": 4
+  },
+  "grievance_process": {
+    "verbatim": "8.1 Write to our Grievance Cell. We will respond to your complaint within 15 days of receipt.\n8.2 If you are not satisfied with our response, you may approach the Insurance Ombudsman as per the applicable rules.",
+    "page": 4
+  },
+  "unreadable_or_missing": [],
+  "needs_user_action": false,
+  "user_action_reason": null
+}

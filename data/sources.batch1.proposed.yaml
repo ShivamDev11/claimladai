@@ -1,0 +1,50 @@
+# REVIEW ONLY — do not ingest until approved and merged into data/sources.yaml.
+# The current CLI reads data/sources.yaml and has no alternate-registry option.
+sources:
+  - id: irdai-health-master-circular-2024
+    title: "Master Circular on Health Insurance Business"
+    authority: "IRDAI"
+    doc_type: master_circular
+    knowledge_category: regulatory
+    url: "https://irdai.gov.in/documents/37343/365525/%E0%A4%B8%E0%A5%8D%E0%A4%B5%E0%A4%BE%E0%A4%B8%E0%A5%8D%E0%A4%A5%E0%A5%8D%E0%A4%AF+%E0%A4%AC%E0%A5%80%E0%A4%AE%E0%A4%BE+%E0%A4%B5%E0%A5%8D%E0%A4%AF%E0%A4%B5%E0%A4%B8%E0%A4%BE%E0%A4%AF+%E0%A4%AA%E0%A4%B0+%E0%A4%AE%E0%A4%BE%E0%A4%B8%E0%A5%8D%E0%A4%9F%E0%A4%B0+%E0%A4%AA%E0%A4%B0%E0%A4%BF%E0%A4%AA%E0%A4%A4%E0%A5%8D%E0%A4%B0+_+Master+Circular+on+Health+Insurance+Business+29052024.pdf/5e707a91-b5de-1ec1-cf18-b66273a6839d?version=2.1&t=1719834812962&download=true"
+    local_file: "health_master_circular_2024.pdf"
+    publication_date: "2024-05-29"
+    effective_date: null
+    version: "Version 1"
+    document_status: null
+    language: en
+    topics:
+      - health_insurance
+      - pre_existing_disease
+      - waiting_period
+      - claim_settlement
+
+  - id: niva-reassure-nbhhlip26050v042526
+    title: "ReAssure Policy Document"
+    authority: "Niva Bupa Health Insurance Company Limited"
+    doc_type: policy_wording
+    knowledge_category: insurer_policy
+    url: "https://transactions.nivabupa.com/pages/doc/policy_wording/ReAssure-Policy-Wording.pdf?v=1.5"
+    local_file: "ReAssure-Policy-Wording.pdf"
+    insurer: "Niva Bupa"
+    product_name: "ReAssure"
+    uin: "NBHHLIP26050V042526"
+    publication_date: null
+    effective_date: null
+    version: null
+    document_status: null
+
+  - id: niva-reassure-2-0-cis-nbhhlip27054v032627
+    title: "ReAssure 2.0 Customer Information Sheet"
+    authority: "Niva Bupa Health Insurance Company Limited"
+    doc_type: cis
+    knowledge_category: insurer_policy
+    url: "https://transactions.nivabupa.com/pages/doc/Customer-Information/CIS_ReAssure-2-0.pdf"
+    local_file: "CIS_ReAssure-2-0.pdf"
+    insurer: "Niva Bupa"
+    product_name: "ReAssure 2.0"
+    uin: "NBHHLIP27054V032627"
+    publication_date: null
+    effective_date: null
+    version: null
+    document_status: null
