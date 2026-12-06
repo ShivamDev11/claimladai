@@ -9,11 +9,13 @@ from typing import Optional
 
 from app.kb.kb import KBChunk, KnowledgeBase
 from app.kb.embeddings import EmbeddingQuotaError
-from app.reader.schemas import LetterResult, PolicyResult
+from app.reader.schemas import (
+    LetterResult,
+    PolicyResult,
+)
 from app.retriever.facts import compute_facts
 from app.retriever.hybrid import (
     retrieve_insurer_policy_evidence,
-    retrieve_ombudsman_decision_evidence,
     retrieve_regulatory_evidence,
 )
 from app.retriever.policy_matcher import match_policy
@@ -178,20 +180,11 @@ def build_evidence_pack(
     policy_kb_status, policy_source_id, policy_kb_reason = _applicable_policy_source(
         chunks, policy
     )
-    has_ombudsman_decisions = any(
-        chunk.knowledge_category == "regulatory"
-        and chunk.doc_type == "ombudsman_award"
-        for chunk in chunks
-    )
-
     def retrieve_all(use_keyword_only: bool):
         return (
             retrieve_regulatory_evidence(
                 knowledge_base, queries, keyword_only=use_keyword_only,
             ),
-            retrieve_ombudsman_decision_evidence(
-                knowledge_base, queries, keyword_only=use_keyword_only,
-            ) if has_ombudsman_decisions else [],
             retrieve_insurer_policy_evidence(
                 knowledge_base,
                 queries,
@@ -202,10 +195,10 @@ def build_evidence_pack(
 
     warnings: list[str] = []
     try:
-        retrieval, ombudsman_decisions, insurer_policy_evidence = retrieve_all(keyword_only)
+        retrieval, insurer_policy_evidence = retrieve_all(keyword_only)
     except EmbeddingQuotaError:
         logger.warning("Embedding quota reached; retrying retrieval without vector search")
-        retrieval, ombudsman_decisions, insurer_policy_evidence = retrieve_all(True)
+        retrieval, insurer_policy_evidence = retrieve_all(True)
         keyword_only = True
         warnings.append("Embedding quota reached, used keyword search only")
 
@@ -265,6 +258,7 @@ def build_evidence_pack(
         created_at=datetime.now(timezone.utc),
         case_id=_case_id(letter, policy),
         letter_summary=LetterSummary(
+            document_type=str(getattr(letter.document_type, "value", letter.document_type)),
             insurer_name=letter.insurer_name,
             claim_number=letter.claim_number,
             policy_number=letter.policy_number,
@@ -281,7 +275,6 @@ def build_evidence_pack(
         policy_kb_verification_reason=policy_kb_reason,
         cited_clauses_status=policy_match["cited_clauses_status"],
         regulatory_evidence=retrieval["regulatory_evidence"],
-        ombudsman_decision_evidence=ombudsman_decisions,
         topics_found=retrieval["topics_found"],
         not_found_topics=retrieval["not_found_topics"],
         low_confidence_hits=retrieval["low_confidence_hits"],

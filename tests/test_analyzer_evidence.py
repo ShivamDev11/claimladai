@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 
-from app.analyzer.evidence_formatter import format_evidence_pack
+from app.analyzer.evidence_formatter import _evidence_type, format_evidence_pack
 from app.analyzer.prompts import ANALYZER_SYSTEM_PROMPT
 from tests.analyzer_fixtures import make_evidence_pack
 
@@ -50,3 +50,7 @@ def test_missing_source_metadata_is_not_fabricated():
     status = formatted.citations["POL-STATUS-001"]
     assert status.source_id is None
     assert status.page is None
+
+
+def test_ombudsman_rules_are_classified_as_regulatory_evidence():
+    assert _evidence_type("Insurance Ombudsman", "Rules, 2017", "ombudsman_rules") == "regulatory"

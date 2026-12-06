@@ -12,7 +12,7 @@ from app.orchestrator.service import (
     InvalidInvestigationStateError,
 )
 from app.orchestrator.store import InvestigationStore
-from app.reader.schemas import LetterResult, PolicyResult
+from app.reader.schemas import ErrorResult, HistoricalAwardResult, LetterResult, PolicyResult
 from tests.analyzer_fixtures import make_draft, make_evidence_pack
 
 
@@ -39,6 +39,22 @@ def _policy(**overrides) -> PolicyResult:
     }
     values.update(overrides)
     return PolicyResult.model_validate(values)
+
+
+def _award(**overrides) -> HistoricalAwardResult:
+    values = {
+        "document_type": "INSURANCE_OMBUDSMAN_AWARD",
+        "case_reference_number": "SYN-REF-01",
+        "complainant": "Synthetic complainant",
+        "insurer_name": "Synthetic insurer",
+        "policy_type": "Health insurance",
+        "treatment_date": "2010-03-01",
+        "award_date": "2011-06-01",
+        "award_quoted_clause": "Synthetic clause quoted in award",
+        "final_decision": "Synthetic decision",
+    }
+    values.update(overrides)
+    return HistoricalAwardResult.model_validate(values)
 
 
 def _analysis(pack, *, outcome="LIKELY_SUPPORTED"):
@@ -100,6 +116,160 @@ def test_complete_investigation_routes_through_existing_modules():
     ]
 
 
+def test_historical_award_skips_standard_claim_requirements_and_analysis():
+    retrieval_calls = []
+    analysis_calls = []
+    service = _service(
+        letter=lambda *_args: _award(),
+        retrieval=lambda *_args, **_kwargs: retrieval_calls.append(True),
+        analysis=lambda *_args: analysis_calls.append(True),
+    )
+
+    result = _start(service, policy=None)
+
+    assert result.status == "completed"
+    assert result.historical_award.case_reference_number == "SYN-REF-01"
+    assert result.letter is None
+    assert result.policy is None
+    assert result.evidence_pack is None
+    assert result.analysis is None
+    assert result.missing_information == []
+    assert result.policy_compatibility == "unverified"
+    assert "No policy wording was supplied" in result.policy_compatibility_warning
+    assert retrieval_calls == []
+    assert analysis_calls == []
+
+
+def test_historical_award_activity_labels_are_content_aware():
+    service = _service(letter=lambda *_args: _award())
+
+    result = _start(service, policy=None)
+
+    read_events = [event for event in result.events if event.action == "read_rejection_letter"]
+    assert [event.decision for event in read_events] == [
+        "Read historical Ombudsman award",
+        "Read historical Ombudsman award",
+    ]
+    assert all(event.metadata["document_type"] == "INSURANCE_OMBUDSMAN_AWARD" for event in read_events)
+
+
+def test_standard_rejection_letter_activity_labels_are_content_aware():
+    service = _service(letter=lambda *_args: _letter())
+
+    result = _start(service, policy=None)
+
+    read_events = [event for event in result.events if event.action == "read_rejection_letter"]
+    assert [event.decision for event in read_events] == [
+        "Read insurer rejection letter",
+        "Read insurer rejection letter",
+    ]
+    assert all(event.metadata["document_type"] == "rejection_letter" for event in read_events)
+
+
+def test_policy_document_activity_labels_are_content_aware():
+    service = _service(policy=lambda *_args: _policy())
+
+    result = _start(service)
+
+    read_events = [event for event in result.events if event.action == "extract_policy"]
+    assert [event.decision for event in read_events] == [
+        "Read health insurance policy",
+        "Read health insurance policy",
+    ]
+    assert all(event.metadata["document_type"] == "HEALTH_INSURANCE_POLICY" for event in read_events)
+
+
+def test_historical_policy_is_verified_only_with_matching_version_and_validity_dates():
+    service = _service(
+        letter=lambda *_args: _award(
+            policy_uin_mentioned="TEST-UIN",
+            policy_version_mentioned="Version 1",
+        ),
+        policy=lambda *_args: _policy(
+            uin="TEST-UIN",
+            version_label="Version 1",
+            version_effective_date="2009-01-01",
+            version_end_date="2012-12-31",
+        ),
+    )
+
+    result = _start(service)
+
+    assert result.status == "completed"
+    assert result.policy_compatibility == "verified_match"
+    assert result.policy_compatibility_warning is None
+
+
+def test_historical_policy_mismatch_is_not_presented_as_applicable():
+    service = _service(
+        letter=lambda *_args: _award(policy_uin_mentioned="OLD-UIN"),
+        policy=lambda *_args: _policy(
+            uin="NEW-UIN",
+            version_effective_date="2009-01-01",
+            version_end_date="2012-12-31",
+        ),
+    )
+
+    result = _start(service)
+
+    assert result.status == "completed"
+    assert result.policy_compatibility == "mismatch"
+    assert "not verified as applicable" in result.policy_compatibility_warning
+
+
+def test_historical_policy_remains_unverified_if_an_award_identifier_is_missing():
+    service = _service(
+        letter=lambda *_args: _award(
+            policy_uin_mentioned="TEST-UIN",
+            policy_version_mentioned="Version 1",
+        ),
+        policy=lambda *_args: _policy(
+            version_label="Version 1",
+            version_effective_date="2009-01-01",
+            version_end_date="2012-12-31",
+        ),
+    )
+
+    result = _start(service)
+
+    assert result.policy_compatibility == "unverified"
+    assert "does not expose every UIN or version identifier" in result.policy_compatibility_warning
+
+
+def test_historical_policy_remains_unverified_when_treatment_date_is_missing():
+    service = _service(
+        letter=lambda *_args: _award(
+            treatment_date=None,
+            award_date="2011-06-01",
+            policy_uin_mentioned="TEST-UIN",
+            policy_version_mentioned="Version 1",
+        ),
+        policy=lambda *_args: _policy(
+            uin="TEST-UIN",
+            version_label="Version 1",
+            version_effective_date="2009-01-01",
+            version_end_date="2012-12-31",
+        ),
+    )
+
+    result = _start(service)
+
+    assert result.historical_award.treatment_date is None
+    assert result.historical_award.award_date == "2011-06-01"
+    assert result.policy_compatibility == "unverified"
+    assert "do not provide a complete treatment date" in result.policy_compatibility_warning.casefold()
+
+
+def test_standard_rejection_can_continue_without_optional_uploaded_policy():
+    result = _start(_service(), policy=None)
+
+    assert result.status == "completed"
+    assert result.letter is not None
+    assert result.policy is None
+    assert result.evidence_pack is not None
+    assert result.analysis is not None
+
+
 def test_missing_policy_information_pauses_before_retrieval():
     calls = []
     service = _service(
@@ -113,6 +283,64 @@ def test_missing_policy_information_pauses_before_retrieval():
     assert "Policy field: policy end date" in result.missing_information
     assert calls == []
     assert result.events[-1].status == "PAUSED"
+
+
+def test_generic_policy_wording_does_not_require_an_individual_policy_number():
+    service = _service(
+        policy=lambda *_args: _policy(
+            policy_number=None,
+            missing_fields=[{
+                "field": "policy_number",
+                "reason": "required_for_workflow",
+            }],
+        ),
+    )
+
+    result = _start(service)
+
+    assert result.status == "completed"
+    assert result.missing_information == []
+
+
+def test_structured_required_fields_pause_but_source_absence_does_not():
+    required_result = _start(_service(
+        letter=lambda *_args: _letter(missing_fields=[{
+            "field": "claimed_amount",
+            "reason": "required_for_workflow",
+        }]),
+    ))
+    absent_result = _start(_service(
+        letter=lambda *_args: _letter(missing_fields=[{
+            "field": "claimed_amount",
+            "reason": "not_in_source",
+        }]),
+    ))
+
+    assert required_result.status == "awaiting_user_input"
+    assert "Letter field: claimed amount" in required_result.missing_information
+    assert absent_result.status == "completed"
+    assert absent_result.missing_information == []
+
+
+def test_unsupported_case_document_fails_before_evidence_retrieval():
+    retrieval_calls = []
+    service = _service(
+        letter=lambda *_args: ErrorResult(
+            error=(
+                "Unsupported document type. Upload an insurer-issued health "
+                "insurance claim rejection or repudiation letter."
+            ),
+            needs_user_action=True,
+        ),
+        retrieval=lambda *_args, **_kwargs: retrieval_calls.append(True),
+    )
+
+    result = _start(service)
+
+    assert result.status == "failed"
+    assert result.next_action.startswith("Unsupported document type.")
+    assert result.evidence_pack is None
+    assert retrieval_calls == []
 
 
 def test_missing_renewal_or_portability_history_requests_user_input():

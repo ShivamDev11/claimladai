@@ -11,7 +11,7 @@ const stages = [
   {
     number: "02",
     title: "Knowledge Base",
-    text: "Provides search over the regulatory and Ombudsman materials configured for this installation. Retrieved dates and source text should be checked at origin.",
+    text: "Provides search over the regulatory materials configured for this installation. Retrieved dates and source text should be checked at origin.",
     label: "Configured reference sources",
   },
   {

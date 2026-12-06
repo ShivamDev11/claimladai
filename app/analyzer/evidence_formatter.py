@@ -38,8 +38,8 @@ def _evidence_type(authority: str, title: str, doc_type: str) -> EvidenceType:
     source_text = f"{authority} {title} {doc_type}".casefold()
     if doc_type in ("policy_wording", "cis"):
         return "insurer_policy_kb"
-    if "ombudsman" in source_text:
-        return "ombudsman"
+    if doc_type == "ombudsman_rules" or "ombudsman rules" in source_text:
+        return "regulatory"
     if "irdai" in source_text:
         return "irdai"
     return "regulatory"
@@ -205,28 +205,6 @@ def format_evidence_pack(evidence_pack: EvidencePack) -> FormattedEvidence:
             synthetic_values=(item.source_id, item.authority, item.title, item.url),
         ))
 
-    for index, item in enumerate(evidence_pack.ombudsman_decision_evidence, 1):
-        add(_citation(
-            f"OMB-DECISION-{index:03d}",
-            item.text,
-            "ombudsman",
-            source_title=item.title or None,
-            source_id=item.source_id or None,
-            page=item.pages or None,
-            section_label=item.section_label,
-            url=item.url or None,
-            effective_date=item.effective_date,
-            knowledge_category=item.knowledge_category,
-            insurer=item.insurer,
-            product_name=item.product_name,
-            uin=item.uin,
-            publication_date=item.publication_date,
-            version=item.version,
-            document_status=item.document_status,
-            confidence=item.confidence,
-            synthetic_values=(item.source_id, item.authority, item.title, item.url),
-        ))
-
     for index, item in enumerate(evidence_pack.low_confidence_hits, 1):
         add(_citation(
             f"LOW-{index:03d}",
@@ -276,7 +254,7 @@ def format_evidence_pack(evidence_pack: EvidencePack) -> FormattedEvidence:
             section_label="warnings",
         ))
 
-    if not any(record.evidence_type in ("irdai", "ombudsman", "regulatory") for record in citations.values()):
+    if not any(record.evidence_type in ("irdai", "regulatory") for record in citations.values()):
         add(_citation(
             "PACK-STATUS-001",
             "Module 3 supplied no regulatory evidence records.",
@@ -303,10 +281,6 @@ def format_evidence_pack(evidence_pack: EvidencePack) -> FormattedEvidence:
         ],
         "policy_kb_applicability_status": evidence_pack.policy_kb_applicability_status,
         "policy_kb_verification_reason": evidence_pack.policy_kb_verification_reason,
-        "ombudsman_decision_evidence": [
-            item.model_dump(mode="json")
-            for item in evidence_pack.ombudsman_decision_evidence
-        ],
         "needs_user_action": evidence_pack.needs_user_action,
         "user_action_reason": evidence_pack.user_action_reason,
         "warnings": evidence_pack.warnings,

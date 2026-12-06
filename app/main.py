@@ -10,9 +10,18 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
-from app.reader.extractor import LLMServiceError, extract_letter, extract_policy
+from app.reader.extractor import (
+    extract_case_document,
+    extract_letter,
+    extract_policy,
+)
 from app.reader.pdf_utils import UploadValidationError
-from app.reader.schemas import ErrorResult, LetterResult, PolicyResult
+from app.reader.schemas import (
+    ErrorResult,
+    HistoricalAwardResult,
+    LetterResult,
+    PolicyResult,
+)
 from app.kb.router import router as kb_router
 from app.retriever.router import router as retriever_router
 from app.analyzer.router import router as analyzer_router
@@ -54,9 +63,9 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
-        origin.strip()
+        origin.strip().rstrip("/")
         for origin in settings.frontend_origins.split(",")
-        if origin.strip()
+        if origin.strip().rstrip("/")
     ],
     allow_credentials=False,
     allow_methods=["GET", "POST", "OPTIONS"],
@@ -177,7 +186,7 @@ async function health() {
     tags=["reader"],
     summary="Extract data from a rejection letter (PDF, JPG, PNG)",
     responses={
-        422: {"model": ErrorResult, "description": "Invalid file format or size"},
+        422: {"model": ErrorResult, "description": "Invalid file or unsupported document type"},
         502: {"model": ErrorResult, "description": "LLM service error"},
     },
 )
@@ -194,6 +203,8 @@ async def reader_letter(file: UploadFile = File(...)):
         )
 
     if isinstance(result, ErrorResult):
+        if result.error.startswith("Unsupported document type."):
+            raise HTTPException(status_code=422, detail=result.model_dump())
         # Determine if LLM error / quota error (502) or parse error (500)
         if "LLM provider error" in result.error or "Gemini quota reached" in result.error:
             raise HTTPException(
@@ -209,12 +220,43 @@ async def reader_letter(file: UploadFile = File(...)):
 
 
 @app.post(
+    "/reader/case-document",
+    response_model=LetterResult | HistoricalAwardResult,
+    tags=["reader"],
+    summary="Classify and extract a rejection letter or Ombudsman award",
+    responses={
+        422: {"model": ErrorResult, "description": "Invalid file or unsupported document type"},
+        502: {"model": ErrorResult, "description": "LLM service error"},
+    },
+)
+async def reader_case_document(file: UploadFile = File(...)):
+    file_bytes = await _read_upload(file)
+    filename = file.filename or "upload"
+
+    try:
+        result = extract_case_document(file_bytes, filename)
+    except UploadValidationError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail={"error": str(exc), "needs_user_action": True},
+        )
+
+    if isinstance(result, ErrorResult):
+        if result.error.startswith("Unsupported document type."):
+            raise HTTPException(status_code=422, detail=result.model_dump())
+        if "LLM provider error" in result.error or "Gemini quota reached" in result.error:
+            raise HTTPException(status_code=502, detail=result.model_dump())
+        raise HTTPException(status_code=500, detail=result.model_dump())
+    return result
+
+
+@app.post(
     "/reader/policy",
     response_model=PolicyResult,
     tags=["reader"],
     summary="Extract data from a health insurance policy (PDF, JPG, PNG)",
     responses={
-        422: {"model": ErrorResult, "description": "Invalid file format or size"},
+        422: {"model": ErrorResult, "description": "Invalid file or unsupported document type"},
         502: {"model": ErrorResult, "description": "LLM service error"},
     },
 )
@@ -231,6 +273,8 @@ async def reader_policy(file: UploadFile = File(...)):
         )
 
     if isinstance(result, ErrorResult):
+        if result.error.startswith("Unsupported document type."):
+            raise HTTPException(status_code=422, detail=result.model_dump())
         if "LLM provider error" in result.error or "Gemini quota reached" in result.error:
             raise HTTPException(
                 status_code=502,

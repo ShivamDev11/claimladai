@@ -10,6 +10,7 @@ from app.reader.schemas import LetterResult, PolicyResult
 
 
 class LetterSummary(BaseModel):
+    document_type: str = "INSURER_REJECTION_LETTER"
     insurer_name: Optional[str] = None
     claim_number: Optional[str] = None
     policy_number: Optional[str] = None
@@ -92,16 +93,6 @@ class InsurerPolicyEvidence(KnowledgeEvidence):
         return self
 
 
-class OmbudsmanDecisionEvidence(KnowledgeEvidence):
-    knowledge_category: Literal["regulatory"] = "regulatory"
-
-    @model_validator(mode="after")
-    def require_ombudsman_award(self) -> "OmbudsmanDecisionEvidence":
-        if self.doc_type != "ombudsman_award":
-            raise ValueError("Ombudsman decision evidence requires ombudsman_award doc_type")
-        return self
-
-
 class NotFoundTopic(BaseModel):
     topic: str
     reason: str
@@ -146,7 +137,6 @@ class EvidencePack(BaseModel):
     policy_kb_verification_reason: Optional[str] = None
     cited_clauses_status: list[CitedClauseStatus] = Field(default_factory=list)
     regulatory_evidence: list[RegulatoryEvidence] = Field(default_factory=list)
-    ombudsman_decision_evidence: list[OmbudsmanDecisionEvidence] = Field(default_factory=list)
     topics_found: list[str] = Field(default_factory=list)
     not_found_topics: list[NotFoundTopic] = Field(default_factory=list)
     low_confidence_hits: list[RegulatoryEvidence] = Field(default_factory=list)

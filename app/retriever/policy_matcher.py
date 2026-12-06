@@ -18,6 +18,10 @@ def _clause_numbers(text: str | None) -> Set[str]:
     return set(_CLAUSE_RE.findall(text.translate(_DEVANAGARI_DIGITS)))
 
 
+def _has_exact_clause_reference(text: str | None, clause_number: str) -> bool:
+    return clause_number in _clause_numbers(text)
+
+
 def _item_identity(item: Dict[str, Any]) -> Tuple[str, str, str]:
     return (item["kind"], item.get("clause_ref") or "", item.get("verbatim") or "")
 
@@ -57,7 +61,7 @@ def match_policy(
         for clause_number in cited_numbers:
             matches: List[Dict[str, Any]] = []
             for kind, value in items:
-                if clause_number in _clause_numbers(value.clause_ref):
+                if _has_exact_clause_reference(value.clause_ref, clause_number):
                     matches.append({
                         "kind": kind,
                         "clause_ref": value.clause_ref,

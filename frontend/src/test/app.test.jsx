@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import App from "../App.jsx";
 import {
@@ -32,11 +32,11 @@ function installSuccessfulBackend(analysisResult = analysis, investigationOverri
 
 async function uploadDocuments(user) {
   await user.upload(
-    screen.getByLabelText("Claim rejection letter"),
+    screen.getByLabelText("Claim Rejection Letter or Ombudsman Award"),
     new File(["synthetic letter"], "rejection.pdf", { type: "application/pdf" }),
   );
   await user.upload(
-    screen.getByLabelText("Health insurance policy"),
+    screen.getByLabelText("Health Insurance Policy (Optional)"),
     new File(["synthetic policy"], "policy.pdf", { type: "application/pdf" }),
   );
 }
@@ -65,10 +65,10 @@ describe("ClaimLadai user journey", () => {
     render(<App />);
     await user.click(screen.getByRole("link", { name: /new investigation/i }));
 
-    const rejectionInput = screen.getByLabelText("Claim rejection letter");
+    const rejectionInput = screen.getByLabelText("Claim Rejection Letter or Ombudsman Award");
     await user.upload(rejectionInput, new File(["letter"], "rejection.pdf", { type: "application/pdf" }));
     expect(screen.getByText("rejection.pdf")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: /remove claim rejection letter/i }));
+    await user.click(screen.getByRole("button", { name: /remove claim rejection letter or ombudsman award/i }));
     expect(screen.queryByText("rejection.pdf")).not.toBeInTheDocument();
 
     fireEvent.change(rejectionInput, {
@@ -110,7 +110,7 @@ describe("ClaimLadai user journey", () => {
     render(<App />);
     await user.click(screen.getByRole("link", { name: /new investigation/i }));
     await user.click(screen.getByRole("button", { name: /start investigation/i }));
-    expect(screen.getAllByRole("alert")).toHaveLength(2);
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("offline")));
     await uploadDocuments(user);
     await user.click(screen.getByRole("button", { name: /start investigation/i }));
@@ -153,6 +153,151 @@ describe("ClaimLadai user journey", () => {
     );
     expect(screen.getByText("Add your contact details.")).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("renders historical award fields separately and warns when policy compatibility is unknown", async () => {
+    const user = userEvent.setup();
+    const historicalAward = {
+      document_type: "INSURANCE_OMBUDSMAN_AWARD",
+      ombudsman_centre: "Synthetic centre",
+      case_reference_number: "SYN-REF-01",
+      complainant: "Synthetic complainant",
+      insurer_name: "Synthetic insurer",
+      policy_type: "Health insurance",
+      dispute_summary: "Synthetic dispute summary",
+      treatment_details: "Synthetic treatment details",
+      treatment_date: "2010-03-01",
+      repudiation_reason: "Synthetic insurer reasoning",
+      award_quoted_clause: "Synthetic clause quoted in award",
+      award_clause_reference: "Clause X",
+      award_clause_page: 4,
+      ombudsman_findings: "Synthetic findings",
+      final_decision: "Synthetic final decision",
+      award_date: "2011-06-01",
+      supporting_evidence: [{
+        source: "Historical award",
+        page: 5,
+        excerpt: "Synthetic source excerpt",
+      }],
+    };
+    const historicalEvents = [
+      {
+        event_id: "hist-start",
+        investigation_id: "investigation-184",
+        agent_name: "DOCUMENT_AGENT",
+        action: "read_rejection_letter",
+        decision: "Read historical Ombudsman award",
+        reason: "Synthetic historical award timeline entry.",
+        status: "STARTED",
+        timestamp: "2026-01-01T10:00:00Z",
+        metadata: { document_type: "INSURANCE_OMBUDSMAN_AWARD" },
+      },
+      {
+        event_id: "hist-complete",
+        investigation_id: "investigation-184",
+        agent_name: "DOCUMENT_AGENT",
+        action: "read_rejection_letter",
+        decision: "Read historical Ombudsman award",
+        reason: "Synthetic historical award extraction validated.",
+        status: "COMPLETED",
+        timestamp: "2026-01-01T10:01:00Z",
+        metadata: { document_type: "INSURANCE_OMBUDSMAN_AWARD" },
+      },
+    ];
+    installSuccessfulBackend(analysis, {
+      historical_award: historicalAward,
+      letter: null,
+      policy: {
+        insurer_name: "Synthetic insurer",
+        product_name: "Synthetic policy",
+        uin: "SYN-UIN-2023",
+        version_label: "2023 wording",
+        version_effective_date: null,
+        version_end_date: null,
+        waiting_periods: [],
+        exclusions: [{
+          title: "Synthetic modern exclusion",
+          clause_ref: "4.4.24",
+          page: 18,
+          verbatim: "Synthetic uploaded-policy Clause 4.4.24 wording.",
+        }],
+        sub_limits: [],
+        co_payments: [],
+      },
+      evidence_pack: null,
+      policy_compatibility: "unverified",
+      policy_compatibility_warning: "Synthetic compatibility warning.",
+      events: historicalEvents,
+    });
+
+    render(<App />);
+    await user.click(screen.getAllByRole("link", { name: /start an investigation/i })[0]);
+    await user.upload(
+      screen.getByLabelText("Claim Rejection Letter or Ombudsman Award"),
+      new File(["synthetic award"], "award.pdf", { type: "application/pdf" }),
+    );
+    await user.click(screen.getByRole("button", { name: /start investigation/i }));
+
+    expect(await screen.findByRole("heading", { name: "Historical award details" })).toBeInTheDocument();
+    expect(screen.getByText("Synthetic dispute summary")).toBeInTheDocument();
+    expect(screen.getByText("Synthetic insurer reasoning")).toBeInTheDocument();
+    expect(screen.getByText("Synthetic findings")).toBeInTheDocument();
+    expect(screen.getByText("Synthetic final decision")).toBeInTheDocument();
+    expect(screen.getByText("Synthetic source excerpt")).toBeInTheDocument();
+    expect(screen.getByText("Synthetic clause quoted in award")).toBeInTheDocument();
+    expect(screen.getByText("Synthetic uploaded-policy Clause 4.4.24 wording.")).toBeInTheDocument();
+    expect(screen.getByText(/Synthetic compatibility warning/)).toBeInTheDocument();
+    expect(screen.getAllByText("Read historical Ombudsman award")).toHaveLength(2);
+    expect(screen.getByText(/No matching historical clause has been verified in the uploaded policy/i)).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Preliminary review" })).not.toBeInTheDocument();
+  });
+
+  it("shows a standard rejection-letter activity label in the investigation timeline", async () => {
+    const user = userEvent.setup();
+    installSuccessfulBackend(analysis, {
+      events: [{
+        event_id: "letter-read",
+        investigation_id: "investigation-184",
+        agent_name: "DOCUMENT_AGENT",
+        action: "read_rejection_letter",
+        decision: "Read insurer rejection letter",
+        reason: "Synthetic rejection-letter timeline entry.",
+        status: "COMPLETED",
+        timestamp: "2026-01-01T10:00:00Z",
+        metadata: { document_type: "rejection_letter" },
+      }],
+    });
+
+    render(<App />);
+    await user.click(screen.getAllByRole("link", { name: /start an investigation/i })[0]);
+    await uploadDocuments(user);
+    await user.click(screen.getByRole("button", { name: /start investigation/i }));
+
+    expect(await screen.findByText("Read insurer rejection letter")).toBeInTheDocument();
+  });
+
+  it("shows a policy-document activity label in the investigation timeline", async () => {
+    const user = userEvent.setup();
+    installSuccessfulBackend(analysis, {
+      events: [{
+        event_id: "policy-read",
+        investigation_id: "investigation-184",
+        agent_name: "DOCUMENT_AGENT",
+        action: "extract_policy",
+        decision: "Read health insurance policy",
+        reason: "Synthetic policy timeline entry.",
+        status: "COMPLETED",
+        timestamp: "2026-01-01T10:00:00Z",
+        metadata: { document_type: "HEALTH_INSURANCE_POLICY" },
+      }],
+    });
+
+    render(<App />);
+    await user.click(screen.getAllByRole("link", { name: /start an investigation/i })[0]);
+    await uploadDocuments(user);
+    await user.click(screen.getByRole("button", { name: /start investigation/i }));
+
+    expect(await screen.findByText("Read health insurance policy")).toBeInTheDocument();
   });
 
   it("shows why the orchestrator paused and resumes when the user supplies an updated policy", async () => {
@@ -234,6 +379,46 @@ describe("ClaimLadai user journey", () => {
     expect(screen.getByText("Renewal/portability history").closest("li")).toHaveTextContent("Found in supplied documents");
   });
 
+  it("distinguishes structured missing-field reasons in an incomplete investigation", async () => {
+    const user = userEvent.setup();
+    installSuccessfulBackend(null, {
+      status: "awaiting_user_input",
+      letter: {
+        ...letterResult,
+        rejected_amount: null,
+        missing_fields: [
+          { field: "rejected_amount", reason: "not_in_source" },
+          {
+            field: "claim_number",
+            reason: "unreadable_or_uncertain",
+            detail: "The identifier is blurred.",
+          },
+        ],
+      },
+      policy: {
+        ...policyResult,
+        missing_fields: [{
+          field: "policy_number",
+          reason: "not_applicable",
+        }],
+      },
+      evidence_pack: null,
+      analysis: null,
+      missing_information: ["Letter field: claim number"],
+    });
+    render(<App />);
+    await user.click(screen.getAllByRole("link", { name: /start an investigation/i })[0]);
+    await uploadDocuments(user);
+    await user.click(screen.getByRole("button", { name: /start investigation/i }));
+
+    expect(await screen.findByRole("heading", { name: /your investigation needs another step/i })).toBeInTheDocument();
+    const missingPanel = screen.getByRole("region", { name: "Missing information" });
+    expect(screen.getByText("Rejected amount").closest("li")).toHaveTextContent("Not available in the source");
+    expect(within(missingPanel).getByText("Letter field: claim number").closest("li")).toHaveTextContent("Unreadable or uncertain");
+    expect(screen.getByText("The identifier is blurred.")).toBeInTheDocument();
+    expect(within(missingPanel).getByText("Policy field: policy number").closest("li")).toHaveTextContent("Not applicable");
+  });
+
   it("supports copy and download controls for the complete generated letter", async () => {
     const user = userEvent.setup();
     const fetchMock = installSuccessfulBackend();
@@ -265,5 +450,37 @@ describe("ClaimLadai user journey", () => {
     expect(URL.revokeObjectURL).toHaveBeenCalledOnce();
     expect(screen.getByRole("status")).toHaveTextContent(/download has started/i);
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("hides both appeal CTAs when evidence conflicts exist", async () => {
+    const user = userEvent.setup();
+    installSuccessfulBackend(analysis, {
+      status: "awaiting_human_review",
+      evidence_conflicts: ["Policy number differs between the supplied documents."],
+    });
+    render(<App />);
+    await user.click(screen.getByRole("link", { name: /new investigation/i }));
+    await uploadDocuments(user);
+    await user.click(screen.getByRole("button", { name: /start investigation/i }));
+    await screen.findByRole("heading", { name: /your documents, brought together/i });
+
+    expect(screen.queryByRole("link", { name: /prepare appeal draft/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /generate appeal draft/i })).not.toBeInTheDocument();
+  });
+
+  it("shows both appeal CTAs when no evidence conflicts exist", async () => {
+    const user = userEvent.setup();
+    installSuccessfulBackend(analysis, {
+      status: "completed",
+      evidence_conflicts: [],
+    });
+    render(<App />);
+    await user.click(screen.getByRole("link", { name: /new investigation/i }));
+    await uploadDocuments(user);
+    await user.click(screen.getByRole("button", { name: /start investigation/i }));
+    await screen.findByRole("heading", { name: /your documents, brought together/i });
+
+    expect(screen.getByRole("link", { name: /prepare appeal draft/i })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /generate appeal draft/i })).toBeInTheDocument();
   });
 });

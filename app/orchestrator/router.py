@@ -20,6 +20,15 @@ from app.upload_utils import read_upload
 router = APIRouter(prefix="/orchestrator", tags=["orchestrator"])
 
 
+def _raise_if_unsupported_document(result: InvestigationResponse) -> None:
+    if (
+        result.status == "failed"
+        and result.current_agent == "DOCUMENT_AGENT"
+        and (result.next_action or "").startswith("Unsupported document type.")
+    ):
+        raise HTTPException(status_code=422, detail=result.next_action)
+
+
 @router.post("/investigate", response_model=InvestigationResponse)
 async def investigate(
     letter_file: UploadFile = File(...),
@@ -39,12 +48,14 @@ async def investigate(
                 policy_file.filename or "policy",
                 max_size_bytes=settings.max_file_size_bytes,
             )
-        return orchestrator.investigate(
+        result = orchestrator.investigate(
             letter_bytes,
             letter_file.filename or "letter",
             policy_bytes,
             policy_file.filename if policy_file is not None else None,
         )
+        _raise_if_unsupported_document(result)
+        return result
     except UploadValidationError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
@@ -100,7 +111,7 @@ async def resume_investigation(
                 policy_file.filename or "policy",
                 max_size_bytes=settings.max_file_size_bytes,
             )
-        return orchestrator.resume(
+        result = orchestrator.resume(
             investigation_id,
             letter_bytes=letter_bytes,
             letter_filename=letter_file.filename if letter_file is not None else None,
@@ -108,6 +119,8 @@ async def resume_investigation(
             policy_filename=policy_file.filename if policy_file is not None else None,
             retry_failed_step=retry_failed_step,
         )
+        _raise_if_unsupported_document(result)
+        return result
     except InvestigationNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except InvalidInvestigationStateError as exc:

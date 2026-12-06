@@ -1,7 +1,7 @@
 """Decision logic that coordinates the existing ClaimLadai module services."""
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 import uuid
 from typing import Callable
 
@@ -15,8 +15,13 @@ from app.orchestrator.schemas import (
     InvestigationResponse,
 )
 from app.orchestrator.store import InvestigationStore, store
-from app.reader.extractor import extract_letter, extract_policy
-from app.reader.schemas import ErrorResult, LetterResult, PolicyResult
+from app.reader.extractor import extract_case_document, extract_policy
+from app.reader.schemas import (
+    ErrorResult,
+    HistoricalAwardResult,
+    LetterResult,
+    PolicyResult,
+)
 from app.retriever.pack import build_evidence_pack
 from app.retriever.schemas import EvidencePack
 from app.retriever.topics import TOPICS
@@ -27,6 +32,110 @@ _COVERAGE_HISTORY_CATEGORIES = {
     "waiting_period",
     "policy_lapsed",
 }
+
+
+def _document_activity_details(
+    result: HistoricalAwardResult | LetterResult | PolicyResult,
+    *,
+    completed: bool,
+) -> tuple[str, str]:
+    if isinstance(result, HistoricalAwardResult):
+        title = "Read historical Ombudsman award"
+        description = (
+            "The Module 1 reader classified the uploaded case document as a historical "
+            "Ombudsman award and validated the structured extraction."
+            if completed
+            else "The Module 1 reader is classifying the uploaded case document and will "
+            "label the timeline with the detected document type."
+        )
+        return title, description
+    if isinstance(result, PolicyResult):
+        title = "Read health insurance policy"
+        description = (
+            "The Module 1 reader validated the uploaded health insurance policy and "
+            "returned structured policy evidence."
+            if completed
+            else "The Module 1 reader is processing the uploaded policy document."
+        )
+        return title, description
+
+    title = "Read insurer rejection letter"
+    description = (
+        "The Module 1 reader classified the uploaded case document as an insurer "
+        "rejection or repudiation letter and validated the structured extraction."
+        if completed
+        else "The Module 1 reader is classifying the uploaded case document and will "
+        "label the timeline with the detected document type."
+    )
+    return title, description
+
+
+def _policy_compatibility(
+    award: HistoricalAwardResult,
+    policy: PolicyResult | None,
+) -> tuple[str, str | None]:
+    if policy is None:
+        return (
+            "unverified",
+            "No policy wording was supplied. The award may refer to a historical policy version; applicability cannot be verified.",
+        )
+
+    identifiers = (
+        (award.policy_uin_mentioned, policy.uin),
+        (award.policy_version_mentioned, policy.version_label),
+    )
+    mentioned_identifiers = [
+        (award_value, policy_value)
+        for award_value, policy_value in identifiers
+        if award_value
+    ]
+    if any(not policy_value for _, policy_value in mentioned_identifiers):
+        return (
+            "unverified",
+            "Compatibility cannot be established because the uploaded policy does not expose every UIN or version identifier mentioned in the award. Do not treat uploaded clauses as historical policy terms.",
+        )
+    comparable = [
+        (award_value.strip().casefold(), policy_value.strip().casefold())
+        for award_value, policy_value in mentioned_identifiers
+    ]
+    if any(award_value != policy_value for award_value, policy_value in comparable):
+        return (
+            "mismatch",
+            "The uploaded policy's explicit UIN or version differs from the version mentioned in the award. Its clauses are not verified as applicable to this historical case.",
+        )
+
+    if not award.treatment_date or not policy.version_effective_date or not policy.version_end_date:
+        return (
+            "unverified",
+            "Compatibility cannot be established: the award and policy do not provide a complete treatment date, matching explicit version identifier, and policy-version validity interval. Do not treat uploaded clauses as historical policy terms.",
+        )
+
+    if not comparable:
+        return (
+            "unverified",
+            "Compatibility cannot be established because the award and uploaded policy do not share an explicit matching UIN or version identifier. Do not treat uploaded clauses as historical policy terms.",
+        )
+
+    try:
+        treatment_date = date.fromisoformat(award.treatment_date)
+        effective_date = date.fromisoformat(policy.version_effective_date)
+        end_date = date.fromisoformat(policy.version_end_date)
+    except ValueError:
+        return (
+            "unverified",
+            "Compatibility cannot be established because one or more extracted validity dates are invalid. Do not treat uploaded clauses as historical policy terms.",
+        )
+    if effective_date > end_date:
+        return (
+            "mismatch",
+            "The uploaded policy's stated validity interval is inconsistent. Its clauses are not verified as applicable to this historical case.",
+        )
+    if not effective_date <= treatment_date <= end_date:
+        return (
+            "mismatch",
+            "The uploaded policy's explicit validity dates do not cover the treatment date stated in the award. Its clauses are not verified as applicable to this historical case.",
+        )
+    return "verified_match", None
 
 
 class InvestigationNotFoundError(LookupError):
@@ -48,7 +157,7 @@ class AgentOrchestrator:
         self,
         *,
         state_store: InvestigationStore | None = None,
-        letter_reader: Callable = extract_letter,
+        letter_reader: Callable = extract_case_document,
         policy_reader: Callable = extract_policy,
         evidence_retriever: Callable = build_evidence_pack,
         claim_analyzer: Callable = analyze_evidence_pack,
@@ -252,35 +361,78 @@ class AgentOrchestrator:
             self._event(
                 record,
                 "DOCUMENT_AGENT",
-                "extract_rejection_letter",
+                "read_rejection_letter",
                 "STARTED",
-                "Read rejection letter",
-                "The existing Module 1 reader is processing the supplied file.",
+                "Read supplied case document",
+                "The Module 1 reader validates the supplied document type before extraction.",
             )
             try:
                 result = self._letter_reader(letter_bytes, letter_filename or "upload")
                 if isinstance(result, ErrorResult):
-                    raise ValueError("Reader returned an extraction error.")
-                record.letter = LetterResult.model_validate(result)
+                    self._fail(
+                        record,
+                        "DOCUMENT_AGENT",
+                        "read_rejection_letter",
+                        result.error,
+                        error_type=(
+                            "UnsupportedDocumentType"
+                            if result.error.startswith("Unsupported document type.")
+                            else "ReaderError"
+                        ),
+                    )
+                    record.next_action = result.error
+                    return
+                if isinstance(result, HistoricalAwardResult):
+                    record.historical_award = result
+                    record.letter = None
+                    started_title, started_reason = _document_activity_details(
+                        result, completed=False
+                    )
+                    completed_title, completed_reason = _document_activity_details(
+                        result, completed=True
+                    )
+                else:
+                    record.letter = LetterResult.model_validate(result)
+                    record.historical_award = None
+                    started_title, started_reason = _document_activity_details(
+                        record.letter, completed=False
+                    )
+                    completed_title, completed_reason = _document_activity_details(
+                        record.letter, completed=True
+                    )
             except Exception as exc:
                 self._fail(
                     record,
                     "DOCUMENT_AGENT",
-                    "extract_rejection_letter",
-                    "The rejection letter could not be read.",
+                    "read_rejection_letter",
+                    "The case document could not be classified or read.",
                     error_type=type(exc).__name__,
                 )
                 return
+            record.events[-1].decision = started_title
+            record.events[-1].reason = started_reason
+            record.events[-1].metadata = {
+                **record.events[-1].metadata,
+                "document_type": (
+                    record.historical_award.document_type
+                    if record.historical_award is not None
+                    else str(getattr(record.letter.document_type, "value", record.letter.document_type))
+                ),
+            }
+            self._save(record)
             self._event(
                 record,
                 "DOCUMENT_AGENT",
-                "extract_rejection_letter",
+                "read_rejection_letter",
                 "COMPLETED",
-                "Structured letter output validated",
-                "Module 1 returned a valid LetterResult; document contents are not logged.",
+                completed_title,
+                completed_reason,
                 metadata={
-                    "missing_field_count": len(record.letter.unreadable_or_missing),
-                    "reader_flagged_review": record.letter.needs_user_action,
+                    "document_type": (
+                        record.historical_award.document_type
+                        if record.historical_award is not None
+                        else str(getattr(record.letter.document_type, "value", record.letter.document_type))
+                    ),
                 },
             )
 
@@ -291,13 +443,25 @@ class AgentOrchestrator:
                 "DOCUMENT_AGENT",
                 "extract_policy",
                 "STARTED",
-                "Read health policy",
+                "Read supplied policy document",
                 "The existing Module 1 reader is processing the supplied file.",
             )
             try:
                 result = self._policy_reader(policy_bytes, policy_filename or "upload")
                 if isinstance(result, ErrorResult):
-                    raise ValueError("Reader returned an extraction error.")
+                    self._fail(
+                        record,
+                        "DOCUMENT_AGENT",
+                        "extract_policy",
+                        result.error,
+                        error_type=(
+                            "UnsupportedDocumentType"
+                            if result.error.startswith("Unsupported document type.")
+                            else "ReaderError"
+                        ),
+                    )
+                    record.next_action = result.error
+                    return
                 record.policy = PolicyResult.model_validate(result)
             except Exception as exc:
                 self._fail(
@@ -308,21 +472,57 @@ class AgentOrchestrator:
                     error_type=type(exc).__name__,
                 )
                 return
+            started_title, started_reason = _document_activity_details(
+                record.policy, completed=False
+            )
+            completed_title, completed_reason = _document_activity_details(
+                record.policy, completed=True
+            )
+            record.events[-1].decision = started_title
+            record.events[-1].reason = started_reason
+            record.events[-1].metadata = {
+                **record.events[-1].metadata,
+                "document_type": str(getattr(record.policy.document_type, "value", record.policy.document_type)),
+            }
+            self._save(record)
             self._event(
                 record,
                 "DOCUMENT_AGENT",
                 "extract_policy",
                 "COMPLETED",
-                "Structured policy output validated",
-                "Module 1 returned a valid PolicyResult; document contents are not logged.",
+                completed_title,
+                completed_reason,
                 metadata={
                     "missing_field_count": len(record.policy.unreadable_or_missing),
                     "reader_flagged_review": record.policy.needs_user_action,
+                    "document_type": str(getattr(record.policy.document_type, "value", record.policy.document_type)),
                 },
             )
 
     def _execute_decisions(self, record: InvestigationRecord) -> None:
         if record.status == "failed":
+            return
+        if record.historical_award is not None:
+            compatibility, warning = _policy_compatibility(
+                record.historical_award,
+                record.policy,
+            )
+            record.policy_compatibility = compatibility
+            record.policy_compatibility_warning = warning
+            record.status = "completed"
+            record.current_agent = "ORCHESTRATOR"
+            record.missing_information = []
+            record.next_action = "Review the historical award findings, source references, and policy compatibility."
+            self._event(
+                record,
+                "ORCHESTRATOR",
+                "complete_historical_award_analysis",
+                "DECISION",
+                "Historical award extraction ready for review",
+                "The award is presented as historical source material; uploaded policy applicability is reported separately.",
+                metadata={"policy_compatibility": compatibility},
+            )
+            self._save(record)
             return
         missing = self._missing_fields(record)
         conflicts = self._source_conflicts(record)
@@ -350,8 +550,8 @@ class AgentOrchestrator:
                 metadata={"conflict_fields": conflicts},
             )
             return
-        if record.letter is None or record.policy is None:
-            record.missing_information = ["Rejection letter and policy document"]
+        if record.letter is None:
+            record.missing_information = ["Rejection letter"]
             self._pause(
                 record,
                 "awaiting_user_input",
@@ -439,7 +639,9 @@ class AgentOrchestrator:
             record.next_action = "Review the preliminary assessment and sources."
             self._save(record)
             return
+        self._execute_analysis(record)
 
+    def _execute_analysis(self, record: InvestigationRecord) -> None:
         record.current_agent = "CLAIM_INVESTIGATOR"
         self._event(
             record,
@@ -536,7 +738,7 @@ class AgentOrchestrator:
         self._save(record)
 
     def _targeted_retrieval(self, record: InvestigationRecord) -> None:
-        assert record.letter is not None and record.policy is not None
+        assert record.letter is not None
         assert record.evidence_pack is not None
         topics = list(dict.fromkeys(
             item.topic for item in record.evidence_pack.not_found_topics
@@ -627,27 +829,36 @@ class AgentOrchestrator:
                 f"Letter field: {field.replace('_', ' ')}"
                 for field in record.letter.unreadable_or_missing
             )
+            missing.extend(
+                f"Letter field: {item.field.replace('_', ' ')}"
+                for item in record.letter.missing_fields
+                if item.reason == "required_for_workflow"
+                and item.field != "policy_number"
+            )
             if record.letter.needs_user_action and not record.letter.unreadable_or_missing:
                 missing.append("Rejection letter fields flagged for reader review")
             if record.letter.rejection_category == "unclear":
                 missing.append("Clarified rejection reason")
-        if record.policy is None:
-            missing.append("Health insurance policy document")
-        else:
+        if record.policy is not None:
             missing.extend(
                 f"Policy field: {field.replace('_', ' ')}"
                 for field in record.policy.unreadable_or_missing
+                if field != "policy_number"
+            )
+            missing.extend(
+                f"Policy field: {item.field.replace('_', ' ')}"
+                for item in record.policy.missing_fields
+                if item.reason == "required_for_workflow"
+                and item.field != "policy_number"
             )
             if record.policy.needs_user_action and not record.policy.unreadable_or_missing:
                 missing.append("Policy fields flagged for reader review")
-            if not record.policy.policy_number:
-                missing.append("Policy number from the policy document")
-        if record.letter and record.policy:
+        if record.letter:
             category = getattr(record.letter.rejection_category, "value", record.letter.rejection_category)
             if category in _COVERAGE_HISTORY_CATEGORIES:
-                if not record.policy.policy_start_date:
+                if record.policy is None or not record.policy.policy_start_date:
                     missing.append("Policy start date")
-                if record.policy.continuous_coverage_years is None:
+                if record.policy is None or record.policy.continuous_coverage_years is None:
                     missing.append("Renewal/portability history (continuous coverage years)")
         return list(dict.fromkeys(missing))
 

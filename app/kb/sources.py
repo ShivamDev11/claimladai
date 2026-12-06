@@ -19,7 +19,6 @@ VALID_DOC_TYPES = frozenset({
     "circular",
     "guideline",
     "ombudsman_rules",
-    "ombudsman_award",
     "policy_wording",
     "cis",
     "other",
@@ -30,7 +29,6 @@ REGULATORY_DOC_TYPES = frozenset({
     "circular",
     "guideline",
     "ombudsman_rules",
-    "ombudsman_award",
     "other",
 })
 INSURER_POLICY_DOC_TYPES = frozenset({"policy_wording", "cis"})

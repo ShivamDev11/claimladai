@@ -29,9 +29,11 @@ from app.reader.pdf_utils import (
     pdf_to_parts,
     validate_upload,
 )
-from app.reader.prompts import LETTER_PROMPT, POLICY_PROMPT
+from app.reader.prompts import CASE_DOCUMENT_PROMPT, LETTER_PROMPT, POLICY_PROMPT
 from app.reader.schemas import (
+    DocumentType,
     ErrorResult,
+    HistoricalAwardResult,
     Exclusion,
     LetterResult,
     PagedText,
@@ -70,6 +72,19 @@ class LLMServiceError(RuntimeError):
             super().__init__("Gemini is temporarily unavailable, please try again in a minute.")
         else:
             super().__init__(f"LLM provider error: {exc_class}{status_part}")
+
+
+class UnsupportedDocumentTypeError(ValueError):
+    """Raised when a document is not supported by the selected reader."""
+
+    def __init__(
+        self,
+        message: str = (
+            "Unsupported document type. Upload an insurer-issued health insurance "
+            "claim rejection or repudiation letter."
+        ),
+    ) -> None:
+        super().__init__(message)
 
 
 # ---------------------------------------------------------------------------
@@ -209,11 +224,41 @@ def _build_genai_parts(page_parts: list[PagePart]) -> list[Any]:
 
 def _parse_letter(raw: str) -> LetterResult:
     data = json.loads(_strip_fences(raw))
+    if data.get("document_type") not in (
+        DocumentType.insurer_rejection_letter.value,
+        DocumentType.rejection_letter.value,
+    ):
+        raise UnsupportedDocumentTypeError()
     return LetterResult.model_validate(data)
+
+
+def _parse_case_document(raw: str) -> LetterResult | HistoricalAwardResult:
+    data = json.loads(_strip_fences(raw))
+    document_type = data.get("document_type")
+    if document_type in (
+        DocumentType.insurer_rejection_letter.value,
+        DocumentType.rejection_letter.value,
+    ):
+        return _parse_letter(raw)
+    if document_type == "INSURANCE_OMBUDSMAN_AWARD":
+        return HistoricalAwardResult.model_validate(data)
+    raise UnsupportedDocumentTypeError(
+        "Unsupported document type. Upload an insurer-issued health insurance "
+        "claim rejection or repudiation letter, or a historical Insurance Ombudsman award."
+    )
 
 
 def _parse_policy(raw: str) -> PolicyResult:
     data = json.loads(_strip_fences(raw))
+    if data.get("document_type") not in (
+        None,
+        DocumentType.health_insurance_policy.value,
+        DocumentType.customer_information_sheet.value,
+    ):
+        raise UnsupportedDocumentTypeError(
+            "Unsupported document type. Upload health insurance policy wording "
+            "or a customer information sheet."
+        )
     return PolicyResult.model_validate(data)
 
 
@@ -227,6 +272,8 @@ def _llm_with_retry(
     raw = _call_llm(system_prompt, parts)
     try:
         return parse_fn(raw)
+    except UnsupportedDocumentTypeError:
+        raise
     except (json.JSONDecodeError, Exception) as first_err:
         logger.warning("[%s] First parse failed (%s), retrying", request_id, type(first_err).__name__)
         retry_note = types.Part.from_text(
@@ -417,10 +464,23 @@ def _merge_policy_chunks(chunks: list[PolicyResult], total_pages: int, max_pages
     merged = PolicyResult()
 
     # Scalar fields: first non-null wins
+    if chunks:
+        merged.document_type = chunks[0].document_type
     for chunk in chunks:
-        for field in ("insurer_name", "product_name", "uin", "policy_number",
-                      "policy_start_date", "policy_end_date",
-                      "sum_insured", "continuous_coverage_years"):
+        for field in (
+            "insurer_name",
+            "product_name",
+            "uin",
+            "version_label",
+            "version_year",
+            "version_effective_date",
+            "version_end_date",
+            "policy_number",
+            "policy_start_date",
+            "policy_end_date",
+            "sum_insured",
+            "continuous_coverage_years",
+        ):
             if getattr(merged, field) is None and getattr(chunk, field) is not None:
                 setattr(merged, field, getattr(chunk, field))
 
@@ -441,6 +501,15 @@ def _merge_policy_chunks(chunks: list[PolicyResult], total_pages: int, max_pages
         for item in chunk.unreadable_or_missing:
             if item not in merged.unreadable_or_missing:
                 merged.unreadable_or_missing.append(item)
+        seen_missing = {
+            (item.field, item.reason, item.detail)
+            for item in merged.missing_fields
+        }
+        for item in chunk.missing_fields:
+            identity = (item.field, item.reason, item.detail)
+            if identity not in seen_missing:
+                merged.missing_fields.append(item)
+                seen_missing.add(identity)
 
     # Deduplicate list fields by verbatim
     merged.waiting_periods = _dedup_list(merged.waiting_periods, lambda x: x.verbatim)
@@ -481,7 +550,7 @@ def extract_letter(file_bytes: bytes, filename: str) -> LetterResult | ErrorResu
     try:
         cached = _get_cached_result(file_bytes, "letter")
         if cached is not None:
-            return LetterResult.model_validate(cached)
+            return _parse_letter(json.dumps(cached))
 
         if settings.use_fake_llm:
             logger.info("[%s] USE_FAKE_LLM is enabled, returning fake_letter.json", request_id)
@@ -525,6 +594,9 @@ def extract_letter(file_bytes: bytes, filename: str) -> LetterResult | ErrorResu
         logger.info("[%s] letter success ext=%s latency=%.2fs", request_id, ext, latency)
         return result
 
+    except UnsupportedDocumentTypeError as exc:
+        logger.info("[%s] unsupported letter document", request_id)
+        return ErrorResult(error=str(exc), needs_user_action=True)
     except LLMServiceError as exc:
         latency = time.monotonic() - t0
         logger.error("[%s] letter LLM error %s latency=%.2fs", request_id, exc, latency)
@@ -533,6 +605,96 @@ def extract_letter(file_bytes: bytes, filename: str) -> LetterResult | ErrorResu
         latency = time.monotonic() - t0
         logger.error("[%s] letter parse error %s latency=%.2fs",
                      request_id, type(exc).__name__, latency)
+        return ErrorResult(
+            error=f"Failed to parse LLM response: {type(exc).__name__}",
+            needs_user_action=True,
+        )
+
+
+def extract_case_document(
+    file_bytes: bytes,
+    filename: str,
+) -> LetterResult | HistoricalAwardResult | ErrorResult:
+    """Classify document content and extract a rejection letter or Ombudsman award."""
+    request_id = str(uuid.uuid4())[:8]
+    t0 = time.monotonic()
+    try:
+        ext = validate_upload(
+            file_bytes,
+            filename,
+            max_size_bytes=settings.max_file_size_bytes,
+        )
+    except UploadValidationError:
+        raise
+
+    try:
+        cached = _get_cached_result(file_bytes, "case_document")
+        if cached is not None:
+            return _parse_case_document(json.dumps(cached))
+
+        if settings.use_fake_llm:
+            result = _parse_case_document(json.dumps(_load_fake_json("letter")))
+        else:
+            if ext == "pdf":
+                page_parts, total_pages, truncated = pdf_to_parts(
+                    file_bytes,
+                    max_pages=settings.max_pages,
+                    text_min_chars=settings.text_layer_min_chars,
+                    dpi=settings.rasterise_dpi,
+                    force_rasterise_non_latin=True,
+                    page_marker_for_images=True,
+                )
+            else:
+                page_parts = [image_to_part(file_bytes, ext)]
+                total_pages = 1
+                truncated = False
+
+            result: LetterResult | HistoricalAwardResult = _llm_with_retry(
+                CASE_DOCUMENT_PROMPT,
+                _build_genai_parts(page_parts),
+                _parse_case_document,
+                request_id,
+            )
+
+        if not settings.use_fake_llm and truncated:
+            limit_warning = (
+                f"Only pages 1-{settings.max_pages} of {total_pages} were read. "
+                "Results may be incomplete."
+            )
+            if isinstance(result, LetterResult):
+                result.needs_user_action = True
+                result.user_action_reason = limit_warning
+            else:
+                result.extraction_warning = limit_warning
+        elif isinstance(result, LetterResult):
+            result = _apply_letter_flags(result)
+        _set_cached_result(file_bytes, "case_document", result.model_dump())
+        logger.info(
+            "[%s] case document success ext=%s type=%s latency=%.2fs",
+            request_id,
+            ext,
+            result.document_type,
+            time.monotonic() - t0,
+        )
+        return result
+    except UnsupportedDocumentTypeError as exc:
+        logger.info("[%s] unsupported case document", request_id)
+        return ErrorResult(error=str(exc), needs_user_action=True)
+    except LLMServiceError as exc:
+        logger.error(
+            "[%s] case document LLM error %s latency=%.2fs",
+            request_id,
+            exc,
+            time.monotonic() - t0,
+        )
+        return ErrorResult(error=str(exc), needs_user_action=True)
+    except Exception as exc:
+        logger.error(
+            "[%s] case document parse error %s latency=%.2fs",
+            request_id,
+            type(exc).__name__,
+            time.monotonic() - t0,
+        )
         return ErrorResult(
             error=f"Failed to parse LLM response: {type(exc).__name__}",
             needs_user_action=True,
@@ -624,6 +786,9 @@ def extract_policy(file_bytes: bytes, filename: str) -> PolicyResult | ErrorResu
         logger.info("[%s] policy success ext=%s latency=%.2fs", request_id, ext, latency)
         return result
 
+    except UnsupportedDocumentTypeError as exc:
+        logger.info("[%s] unsupported policy document", request_id)
+        return ErrorResult(error=str(exc), needs_user_action=True)
     except LLMServiceError as exc:
         latency = time.monotonic() - t0
         logger.error("[%s] policy LLM error %s latency=%.2fs", request_id, exc, latency)

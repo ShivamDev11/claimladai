@@ -9,7 +9,6 @@ from app.retriever.keyword_index import KeywordIndex, get_keyword_index
 from app.retriever.schemas import (
     InsurerPolicyEvidence,
     KnowledgeEvidence,
-    OmbudsmanDecisionEvidence,
     RegulatoryEvidence,
 )
 from app.retriever.settings import get_retriever_settings
@@ -284,25 +283,6 @@ def retrieve_regulatory_evidence(
     )
     result["regulatory_evidence"] = result.pop("evidence")
     return result
-
-
-def retrieve_ombudsman_decision_evidence(
-    kb: KnowledgeBase,
-    queries: Sequence[Tuple[str, str]],
-    *,
-    keyword_only: bool = False,
-    keyword_index: Optional[KeywordIndex] = None,
-) -> List[OmbudsmanDecisionEvidence]:
-    result = _retrieve_category_evidence(
-        kb,
-        queries,
-        knowledge_category="regulatory",
-        evidence_model=OmbudsmanDecisionEvidence,
-        doc_types={"ombudsman_award"},
-        keyword_only=keyword_only,
-        keyword_index=keyword_index,
-    )
-    return result["evidence"]
 
 
 def retrieve_insurer_policy_evidence(

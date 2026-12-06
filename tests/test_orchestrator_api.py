@@ -10,7 +10,7 @@ from app.appeal.schemas import GeneratedAppeal
 from app.main import app
 from app.orchestrator.service import AgentOrchestrator
 from app.orchestrator.store import InvestigationStore
-from app.reader.schemas import LetterResult, PolicyResult
+from app.reader.schemas import ErrorResult, HistoricalAwardResult, LetterResult, PolicyResult
 from tests.analyzer_fixtures import make_draft, make_evidence_pack
 
 
@@ -89,3 +89,91 @@ def test_orchestrator_routes_are_registered_and_preserve_legacy_module_apis(monk
 
     legacy_health = client.get("/health")
     assert legacy_health.status_code == 200
+
+
+def test_reader_rejects_unsupported_case_document_with_422(monkeypatch):
+    monkeypatch.setattr(
+        "app.main.extract_case_document",
+        lambda *_args: ErrorResult(
+            error=(
+                "Unsupported document type. Upload an insurer-issued health "
+                "insurance claim rejection or repudiation letter."
+            ),
+            needs_user_action=True,
+        ),
+    )
+
+    response = TestClient(app).post(
+        "/reader/case-document",
+        files={"file": ("award.pdf", b"%PDF-1.4 synthetic award", "application/pdf")},
+    )
+
+    assert response.status_code == 422
+    assert response.json()["detail"]["error"].startswith("Unsupported document type.")
+
+
+def test_reader_returns_historical_award_schema_for_content_classified_award(monkeypatch):
+    award = HistoricalAwardResult(
+        document_type="INSURANCE_OMBUDSMAN_AWARD",
+        case_reference_number="SYN-REF-01",
+        final_decision="Synthetic decision",
+    )
+    monkeypatch.setattr("app.main.extract_case_document", lambda *_args: award)
+
+    response = TestClient(app).post(
+        "/reader/case-document",
+        files={"file": ("unrelated-name.png", b"\x89PNG\r\n\x1a\nsynthetic", "image/png")},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["document_type"] == "INSURANCE_OMBUDSMAN_AWARD"
+    assert response.json()["case_reference_number"] == "SYN-REF-01"
+
+
+def test_orchestrator_returns_historical_award_without_claim_or_policy_fields(monkeypatch):
+    award = HistoricalAwardResult(
+        document_type="INSURANCE_OMBUDSMAN_AWARD",
+        ombudsman_centre="Synthetic centre",
+        case_reference_number="SYN-REF-02",
+        final_decision="Synthetic decision",
+    )
+    service = AgentOrchestrator(
+        state_store=InvestigationStore(),
+        letter_reader=lambda *_args: award,
+    )
+    monkeypatch.setattr("app.orchestrator.router.orchestrator", service)
+
+    response = TestClient(app).post(
+        "/orchestrator/investigate",
+        files={"letter_file": ("award.png", b"\x89PNG\r\n\x1a\nsynthetic", "image/png")},
+    )
+
+    assert response.status_code == 200
+    result = response.json()
+    assert result["status"] == "completed"
+    assert result["historical_award"]["case_reference_number"] == "SYN-REF-02"
+    assert result["letter"] is None
+    assert result["policy"] is None
+    assert result["missing_information"] == []
+
+
+def test_orchestrator_rejects_unsupported_case_document_with_422(monkeypatch):
+    service = AgentOrchestrator(
+        state_store=InvestigationStore(),
+        letter_reader=lambda *_args: ErrorResult(
+            error=(
+                "Unsupported document type. Upload an insurer-issued health "
+                "insurance claim rejection or repudiation letter."
+            ),
+            needs_user_action=True,
+        ),
+    )
+    monkeypatch.setattr("app.orchestrator.router.orchestrator", service)
+
+    response = TestClient(app).post(
+        "/orchestrator/investigate",
+        files={"letter_file": ("award.pdf", b"%PDF-1.4 synthetic award", "application/pdf")},
+    )
+
+    assert response.status_code == 422
+    assert response.json()["detail"].startswith("Unsupported document type.")

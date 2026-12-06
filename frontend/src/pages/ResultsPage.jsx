@@ -10,8 +10,41 @@ const outcomeLabels = {
   CONFLICTING_EVIDENCE: "The available evidence is mixed",
 };
 
+const missingReasonLabels = {
+  required_for_workflow: "Required for this workflow",
+  not_applicable: "Not applicable",
+  not_in_source: "Not available in the source",
+  unreadable_or_uncertain: "Unreadable or uncertain",
+};
+
+const missingReasonClasses = {
+  required_for_workflow: "status-awaiting",
+  not_applicable: "status-not-applicable",
+  not_in_source: "status-not-found",
+  unreadable_or_uncertain: "status-awaiting",
+};
+
 function display(value, fallback = "Not extracted") {
   return value === null || value === undefined || value === "" ? fallback : value;
+}
+
+function extractClauseReference(value) {
+  if (typeof value !== "string") return null;
+  return value.match(/\d+(?:\.\d+)+/)?.[0] || null;
+}
+
+function historicalPolicyClauses(policy) {
+  if (!policy) return [];
+  return [
+    ...(policy.waiting_periods || []),
+    ...(policy.exclusions || []),
+    ...(policy.sub_limits || []),
+    ...(policy.co_payments || []),
+  ];
+}
+
+function missingFieldDetail(result, field) {
+  return result?.missing_fields?.find((item) => item.field === field)?.detail || null;
 }
 
 function extractionStatus(value, field, result, confidence = null) {
@@ -22,6 +55,13 @@ function extractionStatus(value, field, result, confidence = null) {
     return {
       label: "Not applicable (reader-extracted; verify source)",
       className: "status-not-applicable",
+    };
+  }
+  const structuredMissing = result?.missing_fields?.find((item) => item.field === field);
+  if (structuredMissing) {
+    return {
+      label: missingReasonLabels[structuredMissing.reason] || "Missing or uncertain",
+      className: missingReasonClasses[structuredMissing.reason] || "status-awaiting",
     };
   }
   const needsConfirmation = value === null || value === undefined || value === ""
@@ -76,17 +116,45 @@ function MissingInformationPanel({ letter, policy, analysis, investigation }) {
     "deadline_mentioned_in_letter",
     "continuous_coverage_years",
   ]);
+  const structuredReaderFields = [
+    ...(letter?.missing_fields || []).map((item) => ({ document: "Letter", ...item })),
+    ...(policy?.missing_fields || []).map((item) => ({ document: "Policy", ...item })),
+  ];
+  const structuredFieldKeys = new Set(
+    structuredReaderFields.map(({ document, field }) => `${document}-${field}`),
+  );
   const otherReaderFields = [
-    ...(letter?.unreadable_or_missing || []).map((field) => ({ document: "Letter", field })),
-    ...(policy?.unreadable_or_missing || []).map((field) => ({ document: "Policy", field })),
+    ...structuredReaderFields,
+    ...(letter?.unreadable_or_missing || [])
+      .filter((field) => !structuredFieldKeys.has(`Letter-${field}`))
+      .map((field) => ({
+        document: "Letter",
+        field,
+        reason: "unreadable_or_uncertain",
+      })),
+    ...(policy?.unreadable_or_missing || [])
+      .filter((field) => !structuredFieldKeys.has(`Policy-${field}`))
+      .map((field) => ({
+        document: "Policy",
+        field,
+        reason: "unreadable_or_uncertain",
+      })),
   ].filter(({ field }) => !knownFields.has(field));
+  const representedReaderInformation = new Set(
+    otherReaderFields.map(({ document, field }) => (
+      `${document} field: ${field.replaceAll("_", " ")}`
+    )),
+  );
   const otherMissing = [
     ...(analysis?.missing_information || []).map((item) => ({
       information: item.information,
       detail: item.why_it_could_change_assessment,
-    })),
+    })).filter((item) => !representedReaderInformation.has(item.information)),
     ...(investigation.missingInformation || [])
-      .filter((item) => !item.toLowerCase().includes("renewal/portability history"))
+      .filter((item) => (
+        !item.toLowerCase().includes("renewal/portability history")
+        && !representedReaderInformation.has(item)
+      ))
       .map((item) => ({ information: item })),
   ];
 
@@ -104,13 +172,15 @@ function MissingInformationPanel({ letter, policy, analysis, investigation }) {
             ? null
             : formatAmount(letter.rejected_amount)}
           status={rejectedAmountStatus}
-          detail={letter?.rejected_amount_verbatim || null}
+          detail={letter?.rejected_amount_verbatim || missingFieldDetail(letter, "rejected_amount")}
         />
         <InformationItem
           label="Appeal deadline"
           value={letter?.deadline_mentioned_in_letter || null}
           status={deadlineStatus}
-          detail={letter?.appeal_or_grievance_info_mentioned || null}
+          detail={missingFieldDetail(letter, "deadline_mentioned_in_letter")
+            || letter?.appeal_or_grievance_info_mentioned
+            || null}
         />
         <InformationItem
           label="Policyholder details"
@@ -125,17 +195,18 @@ function MissingInformationPanel({ letter, policy, analysis, investigation }) {
             ? null
             : `${policy.continuous_coverage_years} years of continuous coverage extracted`}
           status={coverageYearsStatus}
-          detail="Verify against renewal and portability records, including any gaps."
+          detail={missingFieldDetail(policy, "continuous_coverage_years")
+            || "Verify against renewal and portability records, including any gaps."}
         />
-        {otherReaderFields.map(({ document, field }) => (
+        {otherReaderFields.map(({ document, field, reason, detail }) => (
           <InformationItem
             key={`${document}-${field}`}
             label={`${document} field: ${field.replaceAll("_", " ")}`}
             status={{
-              label: "Awaiting user confirmation",
-              className: "status-awaiting",
+              label: missingReasonLabels[reason] || "Missing or uncertain",
+              className: missingReasonClasses[reason] || "status-awaiting",
             }}
-            detail="The reader marked this field as unreadable or missing."
+            detail={detail || "The reader marked this field as unavailable or uncertain."}
           />
         ))}
         {otherMissing.map((item, index) => (
@@ -175,7 +246,6 @@ function EvidenceCard({ item, kind }) {
     insurer_policy_kb: "Insurer policy knowledge base",
     irdai: "Regulatory source",
     regulatory: "Regulatory source",
-    ombudsman: "Ombudsman decision",
   };
   const kindLabel = {
     supporting: "Supporting",
@@ -232,11 +302,142 @@ function EmptyEvidence({ children }) {
   return <div className="empty-note">{children}</div>;
 }
 
+function HistoricalAwardResults({ investigation, award }) {
+  const policy = investigation.policy;
+  const verified = investigation.policy_compatibility === "verified_match";
+  const awardClauseReference = extractClauseReference(award.award_clause_reference);
+  const uploadedPolicyClauses = historicalPolicyClauses(policy);
+  const exactHistoricalClauseMatch = awardClauseReference
+    ? uploadedPolicyClauses.some((item) => extractClauseReference(item.clause_ref || item.title) === awardClauseReference)
+    : false;
+  return (
+    <section className="page-section results-section">
+      <div className="container app-container">
+        <div className="results-header">
+          <div>
+            <div className="eyebrow">Historical Ombudsman case analysis</div>
+            <h1>Historical award details</h1>
+            <p>Extracted from the award. This is a record of a past decision, not a new claim assessment or legal advice.</p>
+          </div>
+        </div>
+        <AgentActivity investigation={investigation} />
+        {award.extraction_warning && (
+          <div className="inline-warning mt-3">
+            <strong>Extraction coverage warning:</strong> {award.extraction_warning}
+          </div>
+        )}
+
+        <section className="overview-panel" aria-labelledby="historical-case-title">
+          <div className="panel-title-row"><span className="panel-icon icon-blue">⌕</span><div><div className="eyebrow">Case details</div><h2 id="historical-case-title">Award reference</h2></div></div>
+          <div className="overview-grid">
+            <div><span>Ombudsman centre</span><strong>{display(award.ombudsman_centre)}</strong></div>
+            <div><span>Case/reference number</span><strong>{display(award.case_reference_number)}</strong></div>
+            <div><span>Complainant</span><strong>{display(award.complainant)}</strong></div>
+            <div><span>Insurer</span><strong>{display(award.insurer_name)}</strong></div>
+            <div><span>Policy type</span><strong>{display(award.policy_type)}</strong></div>
+            <div><span>Award date</span><strong>{display(award.award_date)}</strong></div>
+          </div>
+        </section>
+
+        <section className="content-panel mt-4" aria-labelledby="historical-dispute-title">
+          <SectionHeading id="historical-dispute-title" eyebrow="Dispute summary" title="Dispute and treatment" />
+          <p>{display(award.dispute_summary)}</p>
+          <p><strong>Treatment details:</strong> {display(award.treatment_details)}</p>
+          <p><strong>Treatment date:</strong> {display(award.treatment_date)}</p>
+        </section>
+
+        <div className="row g-4 mt-0">
+          <div className="col-lg-6">
+            <section className="content-panel h-100" aria-labelledby="insurer-reasoning-title">
+              <SectionHeading id="insurer-reasoning-title" eyebrow="Insurer's reasoning" title="Repudiation reason" />
+              <p>{display(award.repudiation_reason)}</p>
+            </section>
+          </div>
+          <div className="col-lg-6">
+            <section className="content-panel h-100" aria-labelledby="ombudsman-findings-title">
+              <SectionHeading id="ombudsman-findings-title" eyebrow="Ombudsman's findings" title="Findings" />
+              <p>{display(award.ombudsman_findings)}</p>
+            </section>
+          </div>
+        </div>
+
+        <section className="assessment-panel mt-4" aria-labelledby="historical-decision-title">
+          <div className="panel-title-row"><span className="panel-icon icon-amber">✳</span><div><div className="eyebrow">Final decision</div><h2 id="historical-decision-title">Award outcome</h2></div></div>
+          <p>{display(award.final_decision)}</p>
+        </section>
+
+        {award.award_quoted_clause && (
+          <section className="content-panel mt-4" aria-labelledby="award-clause-title">
+            <SectionHeading id="award-clause-title" eyebrow="Quoted in the award" title="Award's own policy clause reference" />
+            {award.award_clause_reference && <p>Clause reference: {award.award_clause_reference}</p>}
+            <blockquote>{award.award_quoted_clause}</blockquote>
+            <div className="source-page">{award.award_clause_page ? `Page ${award.award_clause_page}` : "Page not identified"} · Quoted by the award; not independently verified against the uploaded policy.</div>
+          </section>
+        )}
+
+        <section className="content-panel mt-4" aria-labelledby="historical-evidence-title">
+          <SectionHeading id="historical-evidence-title" eyebrow="Source references" title="Evidence from the award" />
+          {award.supporting_evidence?.length ? award.supporting_evidence.map((item, index) => (
+            <article className="evidence-card" key={`${item.source}-${item.page}-${index}`}>
+              <div className="evidence-card-top">
+                <span className="source-page">{item.source}</span>
+                <span className="source-page">{item.page ? `Page ${item.page}` : "Page not identified"}</span>
+              </div>
+              <blockquote>{item.excerpt}</blockquote>
+            </article>
+          )) : <EmptyEvidence>No page-level evidence references were extracted from the award.</EmptyEvidence>}
+        </section>
+
+        <section className="content-panel mt-4" aria-labelledby="policy-compatibility-title">
+          <SectionHeading id="policy-compatibility-title" eyebrow="Independent policy evidence" title="Policy compatibility" />
+          {verified ? (
+            <p className="source-caution">The award's explicit version identifier and treatment date fall within the uploaded policy's stated validity interval. Its clauses remain separate from clauses quoted by the award.</p>
+          ) : (
+            <div className="inline-warning">
+              <strong>{investigation.policy_compatibility === "mismatch" ? "Policy version mismatch:" : "Policy compatibility not verified:"}</strong>{" "}
+              {investigation.policy_compatibility_warning || "The uploaded policy cannot be established as the version applicable to this historical award."}
+            </div>
+          )}
+          <p className="source-caution">
+            {exactHistoricalClauseMatch
+              ? "An exact clause reference also appears in the uploaded policy, but it still remains separate uploaded-policy evidence unless historical version compatibility is independently verified."
+              : "No matching historical clause has been verified in the uploaded policy. Similar numbering, including longer clause numbers, is not treated as the same clause."}
+          </p>
+          {policy ? (
+            <div className="detail-card mt-3">
+              <h3>Uploaded policy evidence (separate source)</h3>
+              <p>{display(policy.insurer_name)} · {display(policy.product_name)} · UIN {display(policy.uin)}</p>
+              <p>Version: {display(policy.version_label)} · Validity: {display(policy.version_effective_date)} to {display(policy.version_end_date)}</p>
+              {uploadedPolicyClauses.length ? uploadedPolicyClauses.map((item, index) => (
+                <div key={`${item.clause_ref}-${index}`}>
+                  <strong>{item.clause_ref || item.title}</strong>
+                  {item.page && <span className="source-page"> · Page {item.page}</span>}
+                  <blockquote>{item.verbatim}</blockquote>
+                </div>
+              )) : <EmptyEvidence>No policy clauses were extracted from the separately uploaded policy.</EmptyEvidence>}
+            </div>
+          ) : <EmptyEvidence>No policy wording was supplied.</EmptyEvidence>}
+        </section>
+
+        <Link className="btn btn-outline-secondary mt-4" to="/investigation/new">Start another investigation</Link>
+      </div>
+    </section>
+  );
+}
+
 export default function ResultsPage() {
   const { investigation } = useInvestigation();
   if (!investigation) return <Navigate to="/investigation/new" replace />;
 
   const { letter, policy, evidencePack, analysis } = investigation;
+  if (investigation.historical_award) {
+    return (
+      <HistoricalAwardResults
+        investigation={investigation}
+        award={investigation.historical_award}
+      />
+    );
+  }
   if (!letter || !evidencePack || !analysis) {
     return (
       <section className="page-section results-section">
@@ -265,7 +466,6 @@ export default function ResultsPage() {
   const contradicting = analysis.contradicting_evidence || [];
   const regulatory = evidencePack.regulatory_evidence || [];
   const insurerPolicyKb = evidencePack.insurer_policy_evidence || [];
-  const ombudsmanDecisions = evidencePack.ombudsman_decision_evidence || [];
   const uploadedPolicyEvidence = evidencePack.policy_evidence || [];
   const policyClauses = analysis.policy_analysis?.cited_clauses || [];
   const warningItems = [...(analysis.warnings || []), ...(evidencePack.warnings || [])];
@@ -422,15 +622,6 @@ export default function ResultsPage() {
           <p className="source-caution">Source dates and retrieved text are shown as supplied. Verify current applicability on the original source.</p>
         </section>
 
-        <section className="content-panel mt-4" aria-labelledby="ombudsman-title">
-          <SectionHeading id="ombudsman-title" eyebrow="Source category 4" title="Ombudsman decision evidence" />
-          <KnowledgeEvidenceCards items={ombudsmanDecisions} label="Ombudsman decision evidence" />
-          <p className="source-caution">
-            These are retrieved decision documents, shown separately from regulations and policy wordings.
-            Check the original decision and its case-specific context.
-          </p>
-        </section>
-
         <div className="row g-4 mt-0">
           <div className="col-lg-6">
             <MissingInformationPanel
@@ -453,10 +644,12 @@ export default function ResultsPage() {
           </div>
         </div>
 
-        <div className="results-bottom-cta">
-          <div><strong>Want to prepare a draft?</strong><span>Review every placeholder and source before deciding what to send.</span></div>
-          <Link className="btn btn-primary" to="/investigation/appeal">Generate appeal draft</Link>
-        </div>
+        {!investigation.evidenceConflicts?.length && (
+          <div className="results-bottom-cta">
+            <div><strong>Want to prepare a draft?</strong><span>Review every placeholder and source before deciding what to send.</span></div>
+            <Link className="btn btn-primary" to="/investigation/appeal">Generate appeal draft</Link>
+          </div>
+        )}
       </div>
     </section>
   );

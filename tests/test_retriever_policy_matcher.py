@@ -82,6 +82,27 @@ def test_matches_clause_reference_and_numbered_rule_line_and_reports_missing():
     assert not statuses["9.9"]["found_in_policy"]
 
 
+def test_clause_number_matching_requires_an_exact_numeric_match():
+    policy = PolicyResult(
+        exclusions=[
+            {
+                "title": "TEST RULE modern exclusion",
+                "clause_ref": "4.4.24",
+                "page": 8,
+                "verbatim": "TEST RULE clause 4.4.24 exclusion wording",
+            }
+        ]
+    )
+
+    result = match_policy(policy, _letter(cited=["Clause 4.24"]))
+    status = result["cited_clauses_status"][0]
+
+    assert status["clause_number"] == "4.24"
+    assert status["found_in_policy"] is False
+    assert status["matched_items"] == []
+    assert all(item["clause_ref"] != "4.4.24" for item in result["policy_evidence"] if item["relevance"] == "cited_clause")
+
+
 def test_category_picks_are_deterministic():
     policy = _policy()
     for category in ("pre_existing_disease", "waiting_period"):

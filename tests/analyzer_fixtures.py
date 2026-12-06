@@ -154,7 +154,7 @@ def make_draft(
     policy_ids = [key for key, item in citations.items() if item.evidence_type == "policy"]
     regulatory_ids = [
         key for key, item in citations.items()
-        if item.evidence_type in ("irdai", "ombudsman", "regulatory")
+        if item.evidence_type in ("irdai", "regulatory")
     ]
     status_ids = [
         key for key, item in citations.items()

@@ -107,7 +107,7 @@ def _expected_confidence(
     has_policy = not pack.policy_missing and bool(pack.policy_evidence)
     official = [
         item for item in formatted.citations.values()
-        if item.evidence_type in ("irdai", "ombudsman")
+        if item.evidence_type in ("irdai", "regulatory")
         and item.confidence in ("high", "medium")
         and not item.is_synthetic
     ]
@@ -249,7 +249,7 @@ def validate_analysis_output(
             "Source effective dates are shown as provided; current legal validity was not independently verified."
         )
     if not any(
-        citation.evidence_type in ("irdai", "ombudsman", "regulatory")
+        citation.evidence_type in ("irdai", "regulatory")
         for citation in formatted.citations.values()
     ):
         warnings.append("No regulatory evidence was supplied in the EvidencePack.")

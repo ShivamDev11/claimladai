@@ -58,7 +58,11 @@ async function request(path, options, stage) {
 }
 
 export function validateDocumentFile(file, kind) {
-  if (!file) return "Choose a file to continue.";
+  if (!file) {
+    return kind === "letter"
+      ? "Choose an insurance claim rejection letter to continue."
+      : "Choose a file to continue.";
+  }
   if (file.size === 0) return "The selected file is empty.";
   if (file.size > MAX_FILE_SIZE_BYTES) {
     return `Files must be ${Number(MAX_FILE_SIZE_MB.toFixed(2))} MB or smaller.`;
@@ -69,7 +73,7 @@ export function validateDocumentFile(file, kind) {
     return "Upload the policy document as a PDF.";
   }
   if (kind === "letter" && !LETTER_EXTENSIONS.has(extension)) {
-    return "Use a PDF, JPG, JPEG, or PNG rejection letter.";
+    return "Use a PDF, JPG, JPEG, or PNG insurance claim rejection letter.";
   }
   return "";
 }

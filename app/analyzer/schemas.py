@@ -19,7 +19,6 @@ EvidenceType = Literal[
     "policy",
     "insurer_policy_kb",
     "irdai",
-    "ombudsman",
     "regulatory",
     "letter",
     "computed_fact",

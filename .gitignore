@@ -45,3 +45,10 @@ instance/
 /pack.json
 /runtime-validation-report.md
 
+# Ship pre-built public regulatory KB artifacts for Render deployment
+# (keeps embed_cache.sqlite and data/raw/ ignored)
+!data/kb/
+data/kb/*
+!data/kb/manifest.json
+!data/kb/chroma/
+!data/kb/chroma/**

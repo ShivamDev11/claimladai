@@ -30,7 +30,7 @@ describe("document validation", () => {
   });
 
   it("rejects empty, unsupported, oversized, and non-PDF policy files", () => {
-    expect(validateDocumentFile(null, "letter")).toMatch(/Choose a file/);
+    expect(validateDocumentFile(null, "letter")).toMatch(/Choose an insurance claim rejection letter/);
     expect(validateDocumentFile(new File([], "empty.pdf"), "letter")).toMatch(/empty/);
     expect(validateDocumentFile(new File(["data"], "letter.docx"), "letter")).toMatch(/PDF, JPG/);
     expect(validateDocumentFile(new File(["data"], "policy.png"), "policy")).toMatch(/PDF/);

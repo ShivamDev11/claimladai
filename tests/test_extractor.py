@@ -20,6 +20,7 @@ from app.reader.extractor import (
     _apply_policy_flags,
     _merge_policy_chunks,
     _strip_fences,
+    extract_case_document,
     extract_letter,
     extract_policy,
     is_garbled_text,
@@ -27,6 +28,7 @@ from app.reader.extractor import (
 from app.reader.pdf_utils import UploadValidationError, contains_non_latin, validate_upload
 from app.reader.schemas import (
     ErrorResult,
+    HistoricalAwardResult,
     LetterResult,
     PolicyResult,
     RejectionCategory,
@@ -480,6 +482,48 @@ class TestExtractLetterMocked:
         assert isinstance(result, LetterResult)
         assert result.insurer_name == "Star Health Insurance"
 
+    def test_case_document_reader_accepts_standard_rejection_letter(self):
+        data = {**VALID_LETTER_JSON, "document_type": "INSURER_REJECTION_LETTER"}
+        with patch(MOCK_LLM_PATH, return_value=json.dumps(data)):
+            result = extract_case_document(_MINIMAL_PNG, "letter.png")
+        assert isinstance(result, LetterResult)
+        assert result.document_type.value == "INSURER_REJECTION_LETTER"
+
+    def test_case_document_reader_extracts_ombudsman_award_from_content(self):
+        award = {
+            "document_type": "INSURANCE_OMBUDSMAN_AWARD",
+            "ombudsman_centre": "Synthetic centre",
+            "case_reference_number": "SYN-REF-01",
+            "complainant": "Synthetic complainant",
+            "insurer_name": "Synthetic insurer",
+            "policy_type": "Health insurance",
+            "dispute_summary": "Synthetic dispute",
+            "treatment_details": "Synthetic treatment details",
+            "repudiation_reason": "Synthetic repudiation reason",
+            "award_quoted_clause": "Synthetic clause quoted in award",
+            "ombudsman_findings": "Synthetic findings",
+            "final_decision": "Synthetic decision",
+            "award_date": "2011-06-01",
+            "supporting_evidence": [{
+                "source": "Synthetic award",
+                "page": 5,
+                "excerpt": "Synthetic source excerpt",
+            }],
+        }
+        with patch(MOCK_LLM_PATH, return_value=json.dumps(award)):
+            result = extract_case_document(_MINIMAL_PNG, "misleading-rejection-name.png")
+
+        assert isinstance(result, HistoricalAwardResult)
+        assert result.case_reference_number == "SYN-REF-01"
+        assert result.award_quoted_clause == "Synthetic clause quoted in award"
+        assert result.supporting_evidence[0].page == 5
+
+    def test_case_document_reader_rejects_ombudsman_award_type(self):
+        with patch(MOCK_LLM_PATH, return_value='{"document_type": "OTHER"}'):
+            result = extract_case_document(_MINIMAL_PNG, "letter.png")
+        assert isinstance(result, ErrorResult)
+        assert result.error.startswith("Unsupported document type.")
+
     def test_fenced_json_is_accepted(self):
         fenced = "```json\n" + json.dumps(VALID_LETTER_JSON) + "\n```"
         with patch(MOCK_LLM_PATH, return_value=fenced):
@@ -636,6 +680,12 @@ class TestExtractPolicyMocked:
             result = extract_policy(_MINIMAL_PNG, "policy.png")
         assert isinstance(result, PolicyResult)
         assert result.insurer_name == "HDFC ERGO"
+
+    def test_policy_reader_rejects_unsupported_document_type(self):
+        with patch(MOCK_LLM_PATH, return_value='{"document_type": "OTHER"}'):
+            result = extract_policy(_MINIMAL_PNG, "policy.png")
+        assert isinstance(result, ErrorResult)
+        assert result.error.startswith("Unsupported document type.")
 
     def test_fenced_json_is_accepted(self):
         fenced = "```json\n" + json.dumps(VALID_POLICY_JSON) + "\n```"

@@ -1,0 +1,21 @@
+{
+  "last_updated": "2026-12-05T08:20:24.797137+00:00",
+  "total_sources": 2,
+  "total_chunks": 195,
+  "embed_model": "gemini-embedding-001",
+  "embed_dimension": 3072,
+  "per_source": {
+    "insurance-ombudsman-rules-2017": {
+      "chunks": 139,
+      "fetched_at": "2026-11-29T06:39:19.413084+00:00"
+    },
+    "irdai-health-master-circular-2024": {
+      "chunks": 56,
+      "fetched_at": "2026-12-05T08:18:50.004576+00:00"
+    }
+  },
+  "content_hashes": {
+    "irdai-health-master-circular-2024": "522cd5a0fb7130f56bb29c6720c54fef9a6581c91b1b23d750dd634a8caa6a78",
+    "insurance-ombudsman-rules-2017": "f144333b4a5ff7e0631c4bd5fc55dedb9fccf6ebc07c95b4c1d469684ee4bb41"
+  }
+}

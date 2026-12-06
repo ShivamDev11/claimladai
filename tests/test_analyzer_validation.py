@@ -48,7 +48,7 @@ def test_overlapping_evidence_id_is_resolved_as_uncertain_without_losing_other_c
     regulatory_id = next(
         evidence_id
         for evidence_id, citation in formatted.citations.items()
-        if citation.evidence_type in ("irdai", "ombudsman", "regulatory")
+        if citation.evidence_type in ("irdai", "regulatory")
     )
     draft["supporting_evidence_ids"] = [fact_id, policy_id, fact_id]
     draft["contradicting_evidence_ids"] = [fact_id, regulatory_id]

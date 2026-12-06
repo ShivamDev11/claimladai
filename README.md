@@ -19,6 +19,7 @@ A voice-first health-insurance claim rejection assistant for India.
 - [Module 4: AI Claim Analyzer](#module-4-ai-claim-analyzer)
 - [LLM Smoke Test](#llm-smoke-test)
 - [Running Tests](#running-tests)
+- [Production Deployment (Render & Vercel)](#production-deployment-render--vercel)
 - [Project Structure](#project-structure)
 
 ---
@@ -126,17 +127,50 @@ time. Set both in `frontend/.env` for a deployment and keep the frontend file
 limit aligned with `MAX_FILE_SIZE_BYTES` on the backend. Never place
 `GEMINI_API_KEY` or other server credentials in a `VITE_*` variable.
 
-The browser sends both source documents to `/orchestrator/investigate`. The
-orchestrator calls the existing reader, retriever, and analyzer services; it
-pauses for missing source details, conflicting identifiers, or insufficient
-evidence. The appeal module is invoked only by the user's explicit draft
-request. Existing individual module APIs remain available.
+The browser sends either an insurer-issued claim rejection/repudiation letter
+or a historical Insurance Ombudsman award, plus an optional health insurance
+policy document, to `/orchestrator/investigate`. The primary document type is
+classified from its content, not its filename. Rejection letters retain the
+standard evidence retrieval and investigation workflow. Historical awards are
+shown as past decisions with their own source references; they do not require
+claim-only fields or run through the new-claim analyzer. An uploaded policy is
+compared only when the award's explicit version identifier and treatment date
+can be matched to the policy's stated validity interval. Otherwise the results
+show a compatibility warning and keep policy evidence separate from clauses
+quoted by the award. Unsupported document types receive an actionable error.
+The appeal module is invoked only by the user's explicit draft request.
+Existing individual module APIs remain available.
 
 The interface includes the landing page, new investigation form, results and
 evidence review, an agent decision timeline, appeal draft preview, and About /
 How It Works. Investigation state and events are held in bounded backend
 process memory; the browser view itself is not restored after a page refresh,
 and backend state is not restored after a backend restart.
+
+### Starting an investigation
+
+Start the backend from the repository root in one PowerShell window:
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+uvicorn app.main:app --reload
+```
+
+In a second PowerShell window, start the frontend:
+
+```powershell
+Set-Location frontend
+npm run dev
+```
+
+Open `http://localhost:5173`, choose **New investigation**, and upload an
+insurer-issued health insurance claim rejection/repudiation letter or a
+historical Insurance Ombudsman award. The interface identifies the document
+from its content. A health insurance policy wording is optional. Use only
+documents you are authorized to provide, and observe the configured AI
+provider's data-handling requirements before uploading documents containing
+personal information. These are manual instructions, not a claim that any
+real PDFs or browser workflow were validated.
 
 Run frontend checks and create a production build:
 
@@ -152,9 +186,12 @@ npm run build
 ## Agent Orchestrator
 
 The orchestrator coordinates the existing Module 1–5 functions; it does not
-reimplement their extraction, retrieval, analysis, or drafting logic. It reads
-the rejection letter and policy with Module 1, checks required extracted fields
-and document consistency, and only then considers retrieval. If the first
+reimplement their extraction, retrieval, analysis, or drafting logic. It
+classifies the case document from its content and routes rejection letters to
+the standard investigation flow or Ombudsman awards to the historical-case
+results flow. Unsupported document types are rejected with an actionable
+message. Standard investigations check workflow-required extracted fields and
+document consistency, then retrieve policy and regulatory evidence. If the first
 evidence pack has no matched policy evidence or medium/high-confidence
 regulatory evidence, it tries one focused Module 3 retrieval using topics that
 were not found. It pauses for review if that retry still has insufficient
@@ -217,13 +254,14 @@ claim approval or reimbursement.
 |---|---|---|
 | `GET` | `/health` | Liveness check |
 | `POST` | `/reader/letter` | Extract data from a rejection letter |
+| `POST` | `/reader/case-document` | Classify and extract a rejection letter or historical Ombudsman award from its content |
 | `POST` | `/reader/policy` | Extract data from a policy document |
 
 **Accepted file formats:** PDF, JPG, JPEG, PNG (max 10 MB)
 
 **Response codes:**
 - `200` — structured JSON result
-- `422` — invalid file type or size
+- `422` — invalid file type or size, or unsupported document type
 - `502` — LLM service error
 - `500` — unexpected server error
 
@@ -269,7 +307,7 @@ Invoke-RestMethod -Uri http://localhost:8000/reader/policy `
 
 ## Module 2: Knowledge Base
 
-A searchable knowledge base of official Indian insurance regulations, Ombudsman decisions, and insurer policy documents. Regulatory and insurer policy chunks share the existing Chroma collection but are category-tagged and retrieved through separate category filters.
+A searchable knowledge base of official Indian insurance regulations, Insurance Ombudsman Rules, and insurer policy documents. Regulatory and insurer policy chunks share the existing Chroma collection but are category-tagged and retrieved through separate category filters.
 
 > **Important Note:**  
 > The knowledge base contains only text from the official documents listed in `sources.yaml`. Always verify rules and deadlines on the official site before relying on them. This tool assists and is not legal advice.
@@ -296,7 +334,7 @@ Configure official documents to index in `data/sources.yaml`. Each entry include
 - `id`: Unique slug (e.g. `irdai-health-master-circular-2024`)
 - `title`: Document title
 - `authority`: Issuing body (e.g. `IRDAI`, `Ombudsman`)
-- `doc_type`: `regulation` | `master_circular` | `circular` | `guideline` | `ombudsman_rules` | `ombudsman_award` | `policy_wording` | `cis` | `other`
+- `doc_type`: `regulation` | `master_circular` | `circular` | `guideline` | `ombudsman_rules` | `policy_wording` | `cis` | `other`
 - `knowledge_category`: Optional `regulatory` or `insurer_policy`; defaults from `doc_type`, with legacy `other` sources remaining regulatory
 - `url`: Official HTTPS URL (must belong to `ALLOWED_DOMAINS` or end with `.gov.in`)
 - `local_file`: (Optional) PDF or text file name located under `data/raw/`
@@ -590,3 +628,44 @@ claimladai/
 - **Logging:** Only request ID, file type, page count, success/failure, and latency are logged. Document content and API keys are never logged.
 - **Page limits:** PDFs are capped at 40 pages by default (configurable via `max_pages` in `config.py`). Oversized documents return a `needs_user_action` flag.
 - **Policy chunking:** Policy PDFs longer than 5 pages are processed in 5-page chunks and merged, with duplicate clauses deduplicated.
+
+---
+
+## Production Deployment (Render & Vercel)
+
+### Knowledge Base Strategy
+- `data/kb/chroma/` and `data/kb/manifest.json` (~10 MB total) are checked into the repository with **2 pre-indexed public regulatory sources** (`irdai-health-master-circular-2024`: 56 chunks; `insurance-ombudsman-rules-2017`: 139 chunks; total 195 chunks using `gemini-embedding-001`, 3072 dimensions).
+- The 2 insurer policy sources in `data/sources.yaml` (`niva-reassure-nbhhlip26050v042526` and `niva-reassure-2-0-cis-nbhhlip27054v032627`) are **not** pre-indexed in `data/kb/chroma/`; users upload their own policy PDF directly during investigation, or you can ingest those additional sources locally with `python scripts/kb_ingest.py`.
+- `data/raw/` and `data/kb/embed_cache.sqlite` remain git-ignored so raw PDFs and local caches are never committed.
+
+### Backend (Render Free Tier)
+A `render.yaml` blueprint is included at the repository root.
+- **Runtime:** Python 3.11+
+- **Build Command:** `pip install -r requirements.txt`
+- **Start Command:** `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
+- **Health Check Path:** `/health`
+- **Required Environment Variables:**
+  - `GEMINI_API_KEY`: Your Google Gemini API key
+  - `LLM_MODEL`: Enabled Gemini model (e.g., `gemini-2.5-flash`)
+  - `EMBED_MODEL`: `gemini-embedding-001` (must match the pre-built KB embedding model)
+  - `USE_FAKE_LLM`: `false`
+  - `USE_FAKE_EMBEDDINGS`: `false`
+  - `FRONTEND_ORIGINS`: Exact Vercel frontend URL (e.g., `https://claimladai.vercel.app`)
+  - `KB_DIR`: `data/kb`
+  - `MAX_FILE_SIZE_BYTES`: `10485760`
+  - `MAX_PAGES`: `40`
+
+### Frontend (Vercel Free Tier)
+A `frontend/vercel.json` rewrite rule is included for React Router SPA routes.
+- **Root Directory:** `frontend`
+- **Framework Preset:** Vite
+- **Build Command:** `npm run build`
+- **Output Directory:** `dist`
+- **Environment Variables:**
+  - `VITE_API_BASE_URL`: Your deployed Render backend URL (e.g., `https://claimladai-backend.onrender.com`, no trailing slash)
+  - `VITE_MAX_FILE_SIZE_BYTES`: `10485760`
+
+### Known Free-Tier & Runtime Limitations
+- **Render free-tier spin-down:** Inactive services sleep after ~15 minutes of inactivity; the first request after sleep may take 30–60 seconds.
+- **Ephemeral in-memory state:** `InvestigationStore` (`app/orchestrator/store.py`) and the reader result cache (`_MEMORY_CACHE`) live in process memory only. Render restarts or redeployments clear active investigation IDs, and refreshing the browser clears React state.
+- **Decision support only:** ClaimLadai provides preliminary AI-assisted analysis and source-grounded drafts for human review; it is not legal or medical advice and does not guarantee claim outcomes.

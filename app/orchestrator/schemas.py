@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 
 from app.analyzer.schemas import ClaimAnalysis
 from app.appeal.schemas import GeneratedAppeal
-from app.reader.schemas import LetterResult, PolicyResult
+from app.reader.schemas import HistoricalAwardResult, LetterResult, PolicyResult
 from app.retriever.schemas import EvidencePack
 
 InvestigationStatus = Literal[
@@ -48,7 +48,10 @@ class InvestigationRecord(BaseModel):
     evidence_conflicts: list[str] = Field(default_factory=list)
     appeal_status: Literal["not_requested", "draft_ready", "failed"] = "not_requested"
     letter: Optional[LetterResult] = None
+    historical_award: Optional[HistoricalAwardResult] = None
     policy: Optional[PolicyResult] = None
+    policy_compatibility: Optional[Literal["verified_match", "unverified", "mismatch"]] = None
+    policy_compatibility_warning: Optional[str] = None
     evidence_pack: Optional[EvidencePack] = None
     analysis: Optional[ClaimAnalysis] = None
     appeal: Optional[GeneratedAppeal] = None

@@ -69,7 +69,7 @@ export default function NewInvestigationPage() {
   async function submit(event) {
     event.preventDefault();
     const nextLetterError = validateDocumentFile(letterFile, "letter");
-    const nextPolicyError = validateDocumentFile(policyFile, "policy");
+    const nextPolicyError = policyFile ? validateDocumentFile(policyFile, "policy") : "";
     setLetterError(nextLetterError);
     setPolicyError(nextPolicyError);
     setError("");
@@ -96,7 +96,7 @@ export default function NewInvestigationPage() {
         <div className="page-heading">
           <div className="eyebrow">New investigation</div>
           <h1>Let&apos;s look at the documents.</h1>
-          <p>Upload the rejection letter and the policy that applied to the claim. Both documents are needed for this review.</p>
+          <p>Upload an insurer-issued claim rejection letter or a historical Insurance Ombudsman award. The system identifies the document type from its content.</p>
         </div>
 
         <form onSubmit={submit} noValidate>
@@ -107,8 +107,8 @@ export default function NewInvestigationPage() {
             </div>
             <DocumentPicker
               id="rejection-letter"
-              title="Claim rejection letter"
-              description="The letter that explains why the claim or part of it was rejected."
+              title="Claim Rejection Letter or Ombudsman Award"
+              description="Upload an insurer-issued claim rejection letter or a historical Insurance Ombudsman award. The system identifies the document type from its content."
               accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
               kind="letter"
               file={letterFile}
@@ -117,8 +117,8 @@ export default function NewInvestigationPage() {
             />
             <DocumentPicker
               id="policy-document"
-              title="Health insurance policy"
-              description="Upload the policy wording or schedule as a PDF."
+              title="Health Insurance Policy (Optional)"
+              description="Upload the applicable policy wording for comparison and clause verification."
               accept=".pdf,application/pdf"
               kind="policy"
               file={policyFile}
